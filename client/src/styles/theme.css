@@ -1,0 +1,125 @@
+/* ==========================================================================
+   TrophyCase — sistema de temas
+   --------------------------------------------------------------------------
+   Dos pieles sobre el mismo esqueleto:
+
+   · "wii"   — el Menú de Wii: plata y blanco, brillos de cristal, halo azul
+               cian al pasar por encima, esquinas muy redondeadas.
+   · "steam" — la estantería de Steam: azules de noche, tipografía clara,
+               acento #66c0f4.
+
+   Las dos comparten cada nombre de variable, así que ningún componente sabe
+   en qué tema está.
+   ========================================================================== */
+
+:root {
+  --font-round: 'M PLUS Rounded 1c', 'Varela Round', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  --shell-max: 1500px;
+}
+
+/* --- Piel Wii ------------------------------------------------------------ */
+[data-theme='wii'] {
+  --bg: #dfe7ee;
+  --bg-image:
+    radial-gradient(120% 90% at 50% -20%, #ffffff 0%, #eef3f8 42%, #d6e0e9 100%),
+    linear-gradient(#e8eef4, #e8eef4);
+  --bg-glow: rgba(120, 200, 255, 0.45);
+
+  --panel: #ffffff;
+  --panel-2: #f4f7fa;
+  --panel-sunken: #e9eef4;
+  --border: #c6d2dd;
+  --border-strong: #9fb2c2;
+
+  --chrome: linear-gradient(#ffffff, #e4ebf2 55%, #d3dde6);
+  --chrome-border: #b3c2d0;
+
+  --text: #24313d;
+  --text-soft: #5d7183;
+  --text-faint: #8a9cab;
+  --text-invert: #ffffff;
+
+  --accent: #17a9e8;
+  --accent-deep: #0d7fbc;
+  --accent-soft: #d7f0fd;
+  --accent-text: #0b6b9e;
+
+  --gold: #e3a91c;
+  --good: #34b36a;
+  --bad: #d9534f;
+
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 45%, rgba(255, 255, 255, 0.02) 46%, rgba(255, 255, 255, 0) 100%);
+  --tile-bg: linear-gradient(#ffffff, #f1f5f9);
+  --tile-border: #c3d0db;
+
+  --shadow-sm: 0 1px 2px rgba(41, 66, 88, 0.14);
+  --shadow: 0 6px 18px rgba(41, 66, 88, 0.16);
+  --shadow-lg: 0 24px 60px rgba(31, 55, 76, 0.28);
+  --halo: 0 0 0 3px rgba(23, 169, 232, 0.5), 0 12px 30px rgba(15, 130, 190, 0.35);
+
+  --scrim: rgba(206, 219, 230, 0.82);
+}
+
+/* --- Piel Steam ---------------------------------------------------------- */
+[data-theme='steam'] {
+  --bg: #0d1620;
+  --bg-image:
+    radial-gradient(120% 90% at 50% -25%, #2a4763 0%, #17222f 45%, #0b131b 100%),
+    linear-gradient(#0d1620, #0d1620);
+  --bg-glow: rgba(70, 160, 230, 0.32);
+
+  --panel: #1b2838;
+  --panel-2: #223349;
+  --panel-sunken: #14202d;
+  --border: #2f4560;
+  --border-strong: #3f5c7d;
+
+  --chrome: linear-gradient(#24374e, #1a2939 55%, #14202d);
+  --chrome-border: #33506f;
+
+  --text: #e6eef6;
+  --text-soft: #a8bed2;
+  --text-faint: #7189a1;
+  --text-invert: #0d1620;
+
+  --accent: #66c0f4;
+  --accent-deep: #2a89c8;
+  --accent-soft: #1c3a52;
+  --accent-text: #9fd8f7;
+
+  --gold: #f0c14b;
+  --good: #5ba32b;
+  --bad: #d94a3d;
+
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 45%, rgba(255, 255, 255, 0.01) 46%, rgba(255, 255, 255, 0) 100%);
+  --tile-bg: linear-gradient(#26394f, #1a2836);
+  --tile-border: #37536f;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.7);
+  --halo: 0 0 0 3px rgba(102, 192, 244, 0.55), 0 14px 34px rgba(20, 110, 170, 0.5);
+
+  --scrim: rgba(6, 12, 18, 0.78);
+}
+
+/* Respeta a quien tenga el sistema en "menos movimiento". */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

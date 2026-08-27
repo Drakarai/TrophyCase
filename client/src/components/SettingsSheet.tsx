@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react';
+import { api, ApiError } from '../lib/api';
+import type { SettingsView } from '../lib/types';
+import { Sheet } from './Sheet';
+import type { Notify } from './Toasts';
+
+interface Field {
+  key: string;
+  label: string;
+  help: string;
+  provider?: string;
+  password?: boolean;
+}
+
+const FIELDS: Field[] = [
+  {
+    key: 'steamgriddbApiKey',
+    label: 'Clave de SteamGridDB',
+    help: 'Imprescindible: es la que busca los juegos y trae las carátulas. Gratis en steamgriddb.com → Preferences → API.',
+    provider: 'steamgriddb',
+    password: true,
+  },
+  {
+    key: 'steamApiKey',
+    label: 'Clave de la Steam Web API',
+    help: 'Opcional. Trae los logros oficiales de los juegos de Steam. La sacas en steamcommunity.com/dev/apikey.',
+    provider: 'steam',
+    password: true,
+  },
+  {
+    key: 'steamId',
+    label: 'Tu SteamID64',
+    help: 'Opcional. Los 17 dígitos de tu perfil (steamid.io). Con esto TrophyCase marca solo los logros que ya tienes. El perfil debe tener «Detalles del juego» en público.',
+  },
+  {
+    key: 'retroAchievementsUsername',
+    label: 'Usuario de RetroAchievements',
+    help: 'Opcional. Tu nombre de usuario tal cual aparece en la web.',
+  },
+  {
+    key: 'retroAchievementsApiKey',
+    label: 'Web API Key de RetroAchievements',
+    help: 'Opcional. Está en retroachievements.org → Settings → Keys. Es la que da los logros de consolas retro.',
+    provider: 'retroachievements',
+    password: true,
+  },
+  {
+    key: 'igdbClientId',
+    label: 'Client ID de IGDB (Twitch)',
+    help: 'Opcional pero recomendable: es lo que sabe en qué consolas salió cada juego. Regístrate en dev.twitch.tv/console/apps.',
+    password: true,
+  },
+  {
+    key: 'igdbClientSecret',
+    label: 'Client Secret de IGDB (Twitch)',
+    help: 'La otra mitad de las credenciales de IGDB.',
+    provider: 'igdb',
+    password: true,
+  },
+];
+
+export function SettingsSheet({
+  onClose,
+  onSaved,
+  notify,
+}: {
+  onClose: () => void;
+  onSaved: () => void;
+  notify: Notify;
+}) {
+  const [view, setView] = useState<SettingsView | null>(null);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, { ok: boolean; message: string }>>({});
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api.settings().then(setView).catch((err: ApiError) => notify(err.message, 'bad'));
+  }, [notify]);
+
+  async function save() {
+    setSaving(true);
+    try {
+      // Sólo se mandan los campos que has tocado: así una clave enmascarada
+      // no puede sobrescribir a la de verdad.
+      setView(await api.saveSettings(values));
+      setValues({});
+      onSaved();
+      notify('Ajustes guardados.', 'good');
+    } catch (err) {
+      notify((err as ApiError).message, 'bad');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function test(provider: string) {
+    setTesting(provider);
+    try {
+      const result = await api.testProvider(provider);
+      setTestResults((current) => ({ ...current, [provider]: result }));
+    } catch (err) {
+      setTestResults((current) => ({ ...current, [provider]: { ok: false, message: (err as ApiError).message } }));
+    } finally {
+      setTesting(null);
+    }
+  }
+
+  async function importBackup(file: File) {
+    try {
+      const parsed = JSON.parse(await file.text());
+      const games = Array.isArray(parsed) ? parsed : parsed?.games;
+      if (!Array.isArray(games)) throw new Error('Ese fichero no parece una copia de TrophyCase.');
+      if (!confirm(`Se van a sustituir todos tus juegos por los ${games.length} del fichero. ¿Seguro?`)) return;
+      const result = await api.importLibrary(games);
+      notify(`Importados ${result.imported} juegos.`, 'good');
+      onSaved();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'No se pudo leer el fichero.', 'bad');
+    }
+  }
+
+  return (
+    <Sheet title="Ajustes" onClose={onClose} narrow>
+      <div className="sheet__body">
+        <p className="muted" style={{ marginBottom: 16 }}>
+          Las claves se guardan en <code>data/settings.json</code>, en tu propio ordenador. No salen de ahí salvo para
+          hablar con cada servicio.
+        </p>
+
+        {view === null && <span className="spinner" />}
+
+        {view &&
+          FIELDS.map((field) => {
+            const stored = String(view.credentials[field.key] ?? '');
+            const fromEnv = Boolean(view.credentials[`${field.key}FromEnv`]);
+            const result = field.provider ? testResults[field.provider] : undefined;
+            const active = field.provider
+              ? view.providers[field.provider as keyof typeof view.providers]
+              : Boolean(stored);
+            return (
+              <div className="setting" key={field.key}>
+                <span className="setting__label">
+                  <span className={`status-dot${active ? ' status-dot--on' : ''}`} />
+                  {field.label}
+                </span>
+                <p className="setting__help">
+                  {field.help}
+                  {fromEnv && ' · Ahora mismo se está usando el valor del fichero .env.'}
+                </p>
+                <input
+                  type={field.password ? 'password' : 'text'}
+                  value={values[field.key] ?? ''}
+                  placeholder={stored || 'sin configurar'}
+                  autoComplete="off"
+                  onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                />
+                {field.provider && (
+                  <div className="row" style={{ marginTop: 7 }}>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      disabled={testing !== null}
+                      onClick={() => void test(field.provider!)}
+                    >
+                      {testing === field.provider ? <span className="spinner" /> : '⚡'} Probar conexión
+                    </button>
+                    {result && (
+                      <span className="muted" style={{ color: result.ok ? 'var(--good)' : 'var(--bad)' }}>
+                        {result.message}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+        <div className="card" style={{ marginTop: 18 }}>
+          <div className="card__title">Copia de seguridad</div>
+          <div className="row row--wrap">
+            <a className="btn btn--sm" href={api.exportUrl} download>
+              ⬇ Exportar biblioteca
+            </a>
+            <button type="button" className="btn btn--sm" onClick={() => fileInput.current?.click()}>
+              ⬆ Importar biblioteca
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void importBackup(file);
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <footer className="sheet__head" style={{ borderTop: '1px solid var(--chrome-border)', borderBottom: 'none' }}>
+        <div className="spacer" />
+        <button type="button" className="btn" onClick={onClose}>
+          Cerrar
+        </button>
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() => void save()}
+          disabled={saving || Object.keys(values).length === 0}
+        >
+          {saving ? <span className="spinner" /> : '💾'} Guardar
+        </button>
+      </footer>
+    </Sheet>
+  );
+}

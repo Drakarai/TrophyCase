@@ -1,0 +1,166 @@
+import express from 'express';
+import * as sgdb from '../providers/steamgriddb.js';
+import * as steam from '../providers/steam.js';
+import * as ra from '../providers/retroachievements.js';
+import * as igdb from '../providers/igdb.js';
+import { getProviderStatus } from '../config.js';
+import { PLATFORMS, FAMILY_ORDER, normalisePlatforms } from '../platforms.js';
+
+/**
+ * Todo lo relacionado con "buscar un juego ahí fuera y averiguar qué es":
+ * el buscador, el menú de consolas y el catálogo de imágenes.
+ */
+
+export const discoverRouter = express.Router();
+
+discoverRouter.get('/platforms', (_req, res) => {
+  res.json({ platforms: PLATFORMS, families: FAMILY_ORDER });
+});
+
+/** Buscador principal: SteamGridDB. */
+discoverRouter.get('/search', async (req, res, next) => {
+  const term = String(req.query.q ?? '').trim();
+  if (term.length < 2) return res.json({ results: [] });
+  try {
+    res.json({ results: await sgdb.searchGames(term) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Ficha completa de un candidato: imágenes por defecto y, sobre todo, en qué
+ * consolas salió el juego (el menú que sale al añadirlo).
+ */
+discoverRouter.get('/games/:sgdbId', async (req, res, next) => {
+  const sgdbId = Number(req.params.sgdbId);
+  if (!Number.isFinite(sgdbId) || sgdbId <= 0) {
+    return res.status(400).json({ error: 'Identificador de SteamGridDB no válido.' });
+  }
+  try {
+    const game = await sgdb.getGame(sgdbId);
+    if (!game) return res.status(404).json({ error: 'SteamGridDB no conoce ese juego.' });
+
+    const [art, platforms] = await Promise.all([
+      sgdb.getDefaultArt(sgdbId),
+      resolvePlatforms(game.name, game.steamAppId, game.platformHints),
+    ]);
+
+    // Si SteamGridDB no trae appid, prueba con el buscador de la tienda.
+    let steamAppId = game.steamAppId;
+    if (!steamAppId) {
+      const [match] = await steam.searchStoreApps(game.name);
+      if (match && match.name.toLowerCase() === game.name.toLowerCase()) steamAppId = match.appId;
+    }
+    if (steamAppId && !art.grid && !art.hero) art.hero = steam.headerImage(steamAppId);
+
+    res.json({
+      game: { ...game, steamAppId },
+      art,
+      platforms,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Reúne las plataformas de todas las fuentes que haya disponibles y las marca
+ * con su procedencia, para que la UI pueda explicar de dónde sale cada una.
+ * @param {string} title
+ * @param {number|null} steamAppId
+ * @param {string[]} hints
+ */
+async function resolvePlatforms(title, steamAppId, hints) {
+  const providers = await getProviderStatus();
+
+  /** @type {Map<string, Set<string>>} slug -> fuentes */
+  const found = new Map();
+  const add = (slug, source) => {
+    if (!slug) return;
+    if (!found.has(slug)) found.set(slug, new Set());
+    found.get(slug).add(source);
+  };
+
+  for (const slug of normalisePlatforms(hints)) add(slug, 'steamgriddb');
+  if (steamAppId) add('pc', 'steam');
+
+  /** @type {string[]} */
+  const notes = [];
+
+  const jobs = [];
+  if (providers.igdb) {
+    jobs.push(
+      igdb
+        .findPlatforms(title, { steamAppId })
+        .then((result) => {
+          for (const slug of result.platforms) add(slug, 'igdb');
+        })
+        .catch((err) => notes.push(`IGDB no pudo responder: ${err.message}`)),
+    );
+  } else {
+    notes.push(
+      'IGDB no está configurado, así que la lista de consolas es la que se puede deducir de SteamGridDB y RetroAchievements. Puedes elegir cualquier otra a mano.',
+    );
+  }
+
+  /** @type {Array<{id:number,title:string,consoleName:string,platform:string|null,achievements:number,icon:string|null}>} */
+  let raMatches = [];
+  if (providers.retroachievements) {
+    jobs.push(
+      ra
+        .searchGames(title, { limit: 30 })
+        .then((matches) => {
+          raMatches = matches;
+          for (const match of matches) add(match.platform, 'retroachievements');
+        })
+        .catch((err) => notes.push(`RetroAchievements no pudo responder: ${err.message}`)),
+    );
+  }
+
+  await Promise.all(jobs);
+
+  const candidates = normalisePlatforms([...found.keys()]).map((slug) => ({
+    slug,
+    sources: [...found.get(slug)],
+  }));
+
+  return { candidates, notes, retroAchievements: raMatches };
+}
+
+/** Más imágenes de un tipo, para poder cambiar la carátula. */
+discoverRouter.get('/games/:sgdbId/art/:type', async (req, res, next) => {
+  const sgdbId = Number(req.params.sgdbId);
+  const type = String(req.params.type);
+  const page = Number(req.query.page) || 0;
+  if (!Number.isFinite(sgdbId) || sgdbId <= 0) {
+    return res.status(400).json({ error: 'Identificador de SteamGridDB no válido.' });
+  }
+  try {
+    res.json({ images: await sgdb.getArt(sgdbId, /** @type {any} */ (type), page) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Buscador de RetroAchievements, para enganchar logros a mano. */
+discoverRouter.get('/retroachievements/search', async (req, res, next) => {
+  const term = String(req.query.q ?? '').trim();
+  if (term.length < 2) return res.json({ results: [] });
+  try {
+    res.json({ results: await ra.searchGames(term) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Buscador de la tienda de Steam, para enganchar un appid a mano. */
+discoverRouter.get('/steam/search', async (req, res, next) => {
+  const term = String(req.query.q ?? '').trim();
+  if (term.length < 2) return res.json({ results: [] });
+  try {
+    res.json({ results: await steam.searchStoreApps(term) });
+  } catch (err) {
+    next(err);
+  }
+});

@@ -1,0 +1,124 @@
+export type ArtType = 'grid' | 'hero' | 'logo' | 'icon';
+export type Art = Record<ArtType, string | null>;
+
+export type TrophySource = 'steam' | 'retroachievements' | 'manual';
+
+export interface Trophy {
+  id: string;
+  externalId: string | null;
+  name: string;
+  description: string;
+  icon: string | null;
+  iconLocked: string | null;
+  points: number | null;
+  hidden: boolean;
+  rarity: number | null;
+  unlocked: boolean;
+  unlockedAt: string | null;
+  source: TrophySource;
+  order: number;
+}
+
+export interface TrophyStats {
+  total: number;
+  unlocked: number;
+  percent: number;
+  points: number;
+  totalPoints: number;
+  sources: TrophySource[];
+}
+
+export interface Sources {
+  steamgriddbId: number | null;
+  steamAppId: number | null;
+  retroAchievementsId: number | null;
+  igdbId: number | null;
+}
+
+export interface Game {
+  id: string;
+  title: string;
+  sortKey: string;
+  year: number;
+  platform: string;
+  platformName: string;
+  availablePlatforms: string[];
+  review: string;
+  rating: number | null;
+  favorite: boolean;
+  beatenAt: string | null;
+  art: Art;
+  sources: Sources;
+  trophyStats: TrophyStats;
+  createdAt: string;
+  updatedAt: string;
+  /** Sólo viene en la ficha individual, no en los listados. */
+  trophies?: Trophy[];
+}
+
+export type GameDetail = Game & { trophies: Trophy[] };
+
+export interface Platform {
+  slug: string;
+  name: string;
+  short: string;
+  family: string;
+  year: number;
+  accent: string;
+}
+
+export interface SearchResult {
+  sgdbId: number;
+  name: string;
+  releaseYear: number | null;
+  platformHints: string[];
+  steamAppId: number | null;
+  verified: boolean;
+}
+
+export interface RaMatch {
+  id: number;
+  title: string;
+  consoleId: number;
+  consoleName: string;
+  platform: string | null;
+  achievements: number;
+  icon: string | null;
+}
+
+export interface PlatformCandidate {
+  slug: string;
+  sources: string[];
+}
+
+export interface CandidateDetail {
+  game: SearchResult;
+  art: Art;
+  platforms: {
+    candidates: PlatformCandidate[];
+    notes: string[];
+    retroAchievements: RaMatch[];
+  };
+}
+
+export interface ArtImage {
+  url: string;
+  thumb: string;
+  width: number | null;
+  height: number | null;
+  style: string | null;
+  author: string | null;
+}
+
+export interface ProviderStatus {
+  steamgriddb: boolean;
+  steam: boolean;
+  steamProgress: boolean;
+  retroachievements: boolean;
+  igdb: boolean;
+}
+
+export interface SettingsView {
+  credentials: Record<string, string | boolean>;
+  providers: ProviderStatus;
+}

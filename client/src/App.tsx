@@ -1,0 +1,437 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, ApiError } from './lib/api';
+import {
+  groupByPlatformThenYear,
+  groupByYearThenPlatform,
+  type SortMode,
+} from './lib/format';
+import type { Game, GameDetail, Platform, ProviderStatus } from './lib/types';
+import { AddGameWizard } from './components/AddGameWizard';
+import { Channel } from './components/Channel';
+import { GameSheet } from './components/GameSheet';
+import { SettingsSheet } from './components/SettingsSheet';
+import { StatsSheet } from './components/StatsSheet';
+import { Toasts, useToasts } from './components/Toasts';
+
+type Theme = 'wii' | 'steam';
+type Grouping = 'year' | 'platform';
+type Overlay = 'add' | 'settings' | 'stats' | null;
+
+const SORT_LABELS: Record<SortMode, string> = {
+  title: 'Título',
+  rating: 'Nota',
+  recent: 'Más reciente',
+  trophies: 'Trofeos',
+};
+
+export function App() {
+  const { toasts, notify, dismiss } = useToasts();
+
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('trophycase:theme') as Theme) || 'wii');
+  const [grouping, setGrouping] = useState<Grouping>(
+    () => (localStorage.getItem('trophycase:grouping') as Grouping) || 'year',
+  );
+  const [sort, setSort] = useState<SortMode>(() => (localStorage.getItem('trophycase:sort') as SortMode) || 'title');
+
+  const [games, setGames] = useState<Game[]>([]);
+  const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [families, setFamilies] = useState<string[]>([]);
+  const [providers, setProviders] = useState<ProviderStatus>({
+    steamgriddb: false,
+    steam: false,
+    steamProgress: false,
+    retroachievements: false,
+    igdb: false,
+  });
+  const [loading, setLoading] = useState(true);
+
+  const [query, setQuery] = useState('');
+  const [platformFilter, setPlatformFilter] = useState<string | null>(null);
+  const [yearFilter, setYearFilter] = useState<number | null>(null);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [openGame, setOpenGame] = useState<GameDetail | null>(null);
+
+  const platformMap = useMemo(() => new Map(platforms.map((p) => [p.slug, p])), [platforms]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('trophycase:theme', theme);
+  }, [theme]);
+  useEffect(() => localStorage.setItem('trophycase:grouping', grouping), [grouping]);
+  useEffect(() => localStorage.setItem('trophycase:sort', sort), [sort]);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [list, status] = await Promise.all([api.listGames(), api.providers()]);
+      setGames(list);
+      setProviders(status);
+    } catch (err) {
+      notify((err as ApiError).message, 'bad');
+    } finally {
+      setLoading(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    api
+      .platforms()
+      .then((data) => {
+        setPlatforms(data.platforms);
+        setFamilies(data.families);
+      })
+      .catch((err: ApiError) => notify(err.message, 'bad'));
+    void refresh();
+  }, [refresh, notify]);
+
+  // Un juego se abre pidiendo su ficha completa (los listados no traen trofeos).
+  const openDetail = useCallback(
+    (game: Game) => {
+      api
+        .getGame(game.id)
+        .then(setOpenGame)
+        .catch((err: ApiError) => notify(err.message, 'bad'));
+    },
+    [notify],
+  );
+
+  /** Un cambio en la ficha se refleja en la estantería sin recargar todo. */
+  const applyGame = useCallback((updated: GameDetail) => {
+    setOpenGame(updated);
+    setGames((current) => current.map((game) => (game.id === updated.id ? { ...updated } : game)));
+  }, []);
+
+  const removeGame = useCallback((id: string) => {
+    setGames((current) => current.filter((game) => game.id !== id));
+    setOpenGame(null);
+  }, []);
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return games.filter((game) => {
+      if (needle && !game.title.toLowerCase().includes(needle) && !game.review.toLowerCase().includes(needle)) {
+        return false;
+      }
+      if (platformFilter && game.platform !== platformFilter) return false;
+      if (yearFilter && game.year !== yearFilter) return false;
+      if (onlyFavorites && !game.favorite) return false;
+      return true;
+    });
+  }, [games, query, platformFilter, yearFilter, onlyFavorites]);
+
+  const yearSections = useMemo(
+    () => (grouping === 'year' ? groupByYearThenPlatform(visible, platformMap, sort) : []),
+    [grouping, visible, platformMap, sort],
+  );
+  const platformSections = useMemo(
+    () => (grouping === 'platform' ? groupByPlatformThenYear(visible, platformMap, sort) : []),
+    [grouping, visible, platformMap, sort],
+  );
+
+  const usedPlatforms = useMemo(() => {
+    const slugs = new Set(games.map((g) => g.platform));
+    return platforms.filter((p) => slugs.has(p.slug));
+  }, [games, platforms]);
+
+  const usedYears = useMemo(
+    () => [...new Set(games.map((g) => g.year))].sort((a, b) => b - a),
+    [games],
+  );
+
+  const toggleSection = (key: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const today = new Date();
+
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <div className="topbar__inner">
+          <div className="topbar__brand">
+            <span className="topbar__mark">🏆</span>
+            TrophyCase
+          </div>
+
+          <div className="topbar__actions">
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={grouping === 'year'}
+              onClick={() => setGrouping('year')}
+            >
+              Por año
+            </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={grouping === 'platform'}
+              onClick={() => setGrouping('platform')}
+            >
+              Por consola
+            </button>
+          </div>
+
+          <div className="topbar__clock">
+            <b>{today.getFullYear()}</b>
+            <span>
+              {today.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn--icon"
+            title={theme === 'wii' ? 'Cambiar al tema Steam' : 'Cambiar al tema Wii'}
+            onClick={() => setTheme(theme === 'wii' ? 'steam' : 'wii')}
+          >
+            {theme === 'wii' ? '🌙' : '☀️'}
+          </button>
+        </div>
+      </header>
+
+      <main className="shell__body">
+        {!loading && !providers.steamgriddb && (
+          <div className="note note--warn" style={{ marginBottom: 16 }}>
+            Falta la clave de SteamGridDB: sin ella no se pueden buscar juegos ni traer carátulas.{' '}
+            <button type="button" className="btn btn--sm" onClick={() => setOverlay('settings')}>
+              Configurarla
+            </button>
+          </div>
+        )}
+
+        {games.length > 0 && (
+          <div className="filters">
+            <div className="field field--grow">
+              <span>🔍</span>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Buscar en tu estantería…"
+              />
+            </div>
+
+            <div className="field">
+              <select value={yearFilter ?? ''} onChange={(event) => setYearFilter(Number(event.target.value) || null)}>
+                <option value="">Todos los años</option>
+                {usedYears.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <select value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
+                {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
+                  <option key={mode} value={mode}>
+                    Ordenar por {SORT_LABELS[mode].toLowerCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button type="button" className="chip" aria-pressed={onlyFavorites} onClick={() => setOnlyFavorites((v) => !v)}>
+              ★ Favoritos
+            </button>
+
+            {usedPlatforms.length > 1 && (
+              <div className="chips">
+                {usedPlatforms.map((platform) => (
+                  <button
+                    key={platform.slug}
+                    type="button"
+                    className="chip"
+                    aria-pressed={platformFilter === platform.slug}
+                    onClick={() => setPlatformFilter(platformFilter === platform.slug ? null : platform.slug)}
+                  >
+                    <span className="chip__dot" style={{ background: platform.accent }} />
+                    {platform.short}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {loading && (
+          <div className="channels">
+            {Array.from({ length: 10 }, (_, i) => (
+              <div key={i} className="skeleton" style={{ aspectRatio: '2 / 3.35' }} />
+            ))}
+          </div>
+        )}
+
+        {!loading && games.length === 0 && (
+          <div className="empty">
+            <div className="empty__mark">🎮</div>
+            <h2>Tu estantería está vacía</h2>
+            <p>
+              Dale al botón azul de abajo para añadir el primer juego que te hayas pasado. Se busca por nombre, se
+              queda con su carátula y lo colocas en su año y su consola.
+            </p>
+            <button type="button" className="btn btn--primary" onClick={() => setOverlay('add')}>
+              Añadir mi primer juego
+            </button>
+          </div>
+        )}
+
+        {!loading && games.length > 0 && visible.length === 0 && (
+          <div className="empty">
+            <div className="empty__mark">🔍</div>
+            <h2>Nada coincide con eso</h2>
+            <p>Prueba a quitar algún filtro.</p>
+          </div>
+        )}
+
+        {grouping === 'year' &&
+          yearSections.map((section) => {
+            const key = `y-${section.year}`;
+            const isOpen = !collapsed.has(key);
+            return (
+              <section className="year" key={key}>
+                <div className="year__head" onClick={() => toggleSection(key)}>
+                  <span className={`year__caret${isOpen ? '' : ' year__caret--closed'}`}>▼</span>
+                  <span className="year__plate">
+                    {section.year}
+                    <small>
+                      {section.total} {section.total === 1 ? 'juego' : 'juegos'}
+                    </small>
+                  </span>
+                  <span className="year__rule" />
+                </div>
+                {isOpen &&
+                  section.groups.map((group) => {
+                    const platform = platformMap.get(group.slug);
+                    return (
+                      <div className="console" key={group.slug}>
+                        <div className="console__head">
+                          <span className="console__badge">
+                            <span className="console__dot" style={{ background: platform?.accent ?? '#888' }} />
+                            {platform?.name ?? group.slug}
+                          </span>
+                          <span className="console__count">{group.games.length}</span>
+                        </div>
+                        <div className="channels">
+                          {group.games.map((game) => (
+                            <Channel key={game.id} game={game} platform={platform} onOpen={openDetail} />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </section>
+            );
+          })}
+
+        {grouping === 'platform' &&
+          platformSections.map((section) => {
+            const key = `p-${section.slug}`;
+            const isOpen = !collapsed.has(key);
+            const platform = platformMap.get(section.slug);
+            return (
+              <section className="year" key={key}>
+                <div className="year__head" onClick={() => toggleSection(key)}>
+                  <span className={`year__caret${isOpen ? '' : ' year__caret--closed'}`}>▼</span>
+                  <span className="year__plate">
+                    <span
+                      className="console__dot"
+                      style={{ background: platform?.accent ?? '#888', width: 15, height: 15 }}
+                    />
+                    {platform?.name ?? section.slug}
+                    <small>
+                      {section.total} {section.total === 1 ? 'juego' : 'juegos'}
+                    </small>
+                  </span>
+                  <span className="year__rule" />
+                </div>
+                {isOpen &&
+                  section.groups.map((group) => (
+                    <div className="console" key={group.year}>
+                      <div className="console__head">
+                        <span className="console__badge">{group.year}</span>
+                        <span className="console__count">{group.games.length}</span>
+                      </div>
+                      <div className="channels">
+                        {group.games.map((game) => (
+                          <Channel key={game.id} game={game} platform={platform} onOpen={openDetail} />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+              </section>
+            );
+          })}
+      </main>
+
+      <nav className="dock">
+        <button
+          type="button"
+          className="dock__side"
+          onClick={() => setOverlay('stats')}
+          title="Tus números"
+          aria-pressed={overlay === 'stats'}
+        >
+          📊
+        </button>
+        <button type="button" className="dock__main" onClick={() => setOverlay('add')} title="Añadir un juego">
+          +
+        </button>
+        <button
+          type="button"
+          className="dock__side"
+          onClick={() => setOverlay('settings')}
+          title="Ajustes"
+          aria-pressed={overlay === 'settings'}
+        >
+          ⚙
+        </button>
+      </nav>
+
+      {overlay === 'add' && (
+        <AddGameWizard
+          platforms={platforms}
+          families={families}
+          notify={notify}
+          onClose={() => setOverlay(null)}
+          onCreated={(game) => {
+            setOverlay(null);
+            setGames((current) => [...current, game]);
+            setOpenGame(game);
+            notify(`«${game.title}» a la estantería.`, 'good');
+          }}
+        />
+      )}
+
+      {overlay === 'settings' && (
+        <SettingsSheet onClose={() => setOverlay(null)} onSaved={() => void refresh()} notify={notify} />
+      )}
+
+      {overlay === 'stats' && (
+        <StatsSheet games={games} platforms={platformMap} onClose={() => setOverlay(null)} />
+      )}
+
+      {openGame && (
+        <GameSheet
+          game={openGame}
+          platforms={platforms}
+          families={families}
+          providers={providers}
+          notify={notify}
+          onChange={applyGame}
+          onDelete={removeGame}
+          onClose={() => setOpenGame(null)}
+        />
+      )}
+
+      <Toasts toasts={toasts} dismiss={dismiss} />
+    </div>
+  );
+}

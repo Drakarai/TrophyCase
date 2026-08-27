@@ -1,0 +1,115 @@
+import type {
+  ArtImage,
+  ArtType,
+  CandidateDetail,
+  Game,
+  GameDetail,
+  Platform,
+  ProviderStatus,
+  RaMatch,
+  SearchResult,
+  SettingsView,
+  TrophySource,
+} from './types';
+
+/** Error de la API con el mensaje que manda el servidor, ya en castellano. */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      headers: init?.body ? { 'Content-Type': 'application/json', ...init?.headers } : init?.headers,
+    });
+  } catch {
+    throw new ApiError('No se puede hablar con el servidor de TrophyCase. ¿Sigue arrancado?', 0);
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  let payload: unknown = null;
+  try {
+    payload = text ? JSON.parse(text) : null;
+  } catch {
+    throw new ApiError('El servidor devolvió una respuesta ilegible.', res.status);
+  }
+  if (!res.ok) {
+    const message =
+      payload && typeof payload === 'object' && 'error' in payload
+        ? String((payload as { error: unknown }).error)
+        : `Error ${res.status}`;
+    throw new ApiError(message, res.status);
+  }
+  return payload as T;
+}
+
+const json = (body: unknown) => JSON.stringify(body);
+
+export const api = {
+  // --- biblioteca ---
+  listGames: () => request<{ games: Game[] }>('/games').then((r) => r.games),
+  getGame: (id: string) => request<{ game: GameDetail }>(`/games/${id}`).then((r) => r.game),
+  createGame: (body: Record<string, unknown>) =>
+    request<{ game: GameDetail }>('/games', { method: 'POST', body: json(body) }).then((r) => r.game),
+  updateGame: (id: string, patch: Record<string, unknown>) =>
+    request<{ game: GameDetail }>(`/games/${id}`, { method: 'PATCH', body: json(patch) }).then((r) => r.game),
+  deleteGame: (id: string) => request<void>(`/games/${id}`, { method: 'DELETE' }),
+
+  // --- trofeos ---
+  importTrophies: (id: string, body: { source: TrophySource; appId?: number; gameId?: number; syncProgress?: boolean }) =>
+    request<{ game: GameDetail; imported: number; warning: string | null }>(`/games/${id}/trophies/import`, {
+      method: 'POST',
+      body: json(body),
+    }),
+  syncTrophies: (id: string) =>
+    request<{ game: GameDetail; changed: number }>(`/games/${id}/trophies/sync`, { method: 'POST' }),
+  setTrophy: (id: string, trophyId: string, patch: Record<string, unknown>) =>
+    request<{ game: GameDetail }>(`/games/${id}/trophies/${trophyId}`, { method: 'PATCH', body: json(patch) }).then(
+      (r) => r.game,
+    ),
+  markAllTrophies: (id: string, unlocked: boolean) =>
+    request<{ game: GameDetail }>(`/games/${id}/trophies/mark-all`, { method: 'POST', body: json({ unlocked }) }).then(
+      (r) => r.game,
+    ),
+  addTrophy: (id: string, body: { name: string; description?: string }) =>
+    request<{ game: GameDetail }>(`/games/${id}/trophies`, { method: 'POST', body: json(body) }).then((r) => r.game),
+  deleteTrophy: (id: string, trophyId: string) =>
+    request<{ game: GameDetail }>(`/games/${id}/trophies/${trophyId}`, { method: 'DELETE' }).then((r) => r.game),
+  clearTrophies: (id: string, source?: TrophySource) =>
+    request<{ game: GameDetail }>(`/games/${id}/trophies${source ? `?source=${source}` : ''}`, {
+      method: 'DELETE',
+    }).then((r) => r.game),
+
+  // --- descubrimiento ---
+  platforms: () => request<{ platforms: Platform[]; families: string[] }>('/discover/platforms'),
+  search: (q: string) => request<{ results: SearchResult[] }>(`/discover/search?q=${encodeURIComponent(q)}`).then((r) => r.results),
+  candidate: (sgdbId: number) => request<CandidateDetail>(`/discover/games/${sgdbId}`),
+  art: (sgdbId: number, type: ArtType, page = 0) =>
+    request<{ images: ArtImage[] }>(`/discover/games/${sgdbId}/art/${type}?page=${page}`).then((r) => r.images),
+  searchRetroAchievements: (q: string) =>
+    request<{ results: RaMatch[] }>(`/discover/retroachievements/search?q=${encodeURIComponent(q)}`).then((r) => r.results),
+  searchSteam: (q: string) =>
+    request<{ results: Array<{ appId: number; name: string; image: string | null }> }>(
+      `/discover/steam/search?q=${encodeURIComponent(q)}`,
+    ).then((r) => r.results),
+
+  // --- ajustes ---
+  settings: () => request<SettingsView>('/settings'),
+  saveSettings: (patch: Record<string, string>) =>
+    request<SettingsView>('/settings', { method: 'PUT', body: json(patch) }),
+  testProvider: (provider: string) =>
+    request<{ ok: boolean; message: string }>(`/settings/test/${provider}`, { method: 'POST' }),
+  providers: () => request<ProviderStatus>('/settings/providers'),
+
+  // --- copia de seguridad ---
+  exportUrl: '/api/export',
+  importLibrary: (games: unknown[]) =>
+    request<{ imported: number }>('/import', { method: 'POST', body: json({ games }) }),
+};

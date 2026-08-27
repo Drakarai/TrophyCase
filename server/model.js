@@ -1,0 +1,202 @@
+import { newId } from './store.js';
+import { isPlatform, normalisePlatforms } from './platforms.js';
+
+/**
+ * Saneado de lo que llega del navegador. Todo lo que entra pasa por aquí, así
+ * que el fichero de la biblioteca nunca se llena de basura.
+ */
+
+export class ValidationError extends Error {
+  /** @param {string} message */
+  constructor(message) {
+    super(message);
+    this.name = 'ValidationError';
+    this.status = 400;
+  }
+}
+
+const MIN_YEAR = 1970;
+const MAX_YEAR = 2100;
+
+/** Nota de 0 a 5 en saltos de media estrella. `null` = sin puntuar. */
+export function parseRating(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  if (!Number.isFinite(num)) throw new ValidationError('La nota tiene que ser un número.');
+  if (num < 0 || num > 5) throw new ValidationError('La nota va de 0 a 5 estrellas.');
+  const halves = Math.round(num * 2);
+  if (Math.abs(halves / 2 - num) > 1e-9) {
+    throw new ValidationError('La nota sólo admite estrellas enteras o medias (0, 0.5, 1, …, 5).');
+  }
+  return halves / 2;
+}
+
+export function parseYear(value) {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < MIN_YEAR || num > MAX_YEAR) {
+    throw new ValidationError(`El año tiene que estar entre ${MIN_YEAR} y ${MAX_YEAR}.`);
+  }
+  return num;
+}
+
+/** Fecha YYYY-MM-DD, opcional. */
+export function parseDate(value) {
+  if (!value) return null;
+  const text = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new ValidationError('La fecha debe ser AAAA-MM-DD.');
+  const parsed = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) throw new ValidationError('Esa fecha no existe.');
+  return text;
+}
+
+export function parsePlatform(value) {
+  if (typeof value !== 'string' || !isPlatform(value)) {
+    throw new ValidationError('Tienes que elegir una consola o plataforma válida.');
+  }
+  return value;
+}
+
+function parseTitle(value) {
+  const title = String(value ?? '').trim();
+  if (!title) throw new ValidationError('El juego necesita un título.');
+  if (title.length > 300) throw new ValidationError('Ese título es demasiado largo.');
+  return title;
+}
+
+/** Texto libre opcional (la reseña). */
+function parseText(value, max, label) {
+  if (value === null || value === undefined) return '';
+  const text = String(value);
+  if (text.length > max) throw new ValidationError(`${label} no puede pasar de ${max} caracteres.`);
+  return text;
+}
+
+const ART_KEYS = ['grid', 'hero', 'logo', 'icon'];
+
+function parseArt(value) {
+  /** @type {Record<string, string|null>} */
+  const art = { grid: null, hero: null, logo: null, icon: null };
+  if (!value || typeof value !== 'object') return art;
+  for (const key of ART_KEYS) {
+    const url = value[key];
+    art[key] = typeof url === 'string' && /^https?:\/\//.test(url) ? url : null;
+  }
+  return art;
+}
+
+function parseSources(value) {
+  const src = value && typeof value === 'object' ? value : {};
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  return {
+    steamgriddbId: num(src.steamgriddbId),
+    steamAppId: num(src.steamAppId),
+    retroAchievementsId: num(src.retroAchievementsId),
+    igdbId: num(src.igdbId),
+  };
+}
+
+/** Clave para ordenar títulos ignorando artículos y acentos. */
+export function sortKey(title) {
+  return String(title)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^(the|a|an|el|la|los|las|un|una)\s+/, '')
+    .trim();
+}
+
+/**
+ * Construye un juego nuevo a partir del cuerpo de la petición.
+ * @param {any} body
+ */
+export function buildGame(body) {
+  const now = new Date().toISOString();
+  const title = parseTitle(body?.title);
+  const platform = parsePlatform(body?.platform);
+  return {
+    id: newId(),
+    title,
+    sortKey: sortKey(title),
+    year: parseYear(body?.year),
+    platform,
+    // La consola elegida siempre cuenta como disponible, aunque la hayas
+    // elegido a mano y ninguna fuente la mencionara.
+    availablePlatforms: normalisePlatforms([...(body?.availablePlatforms ?? []), platform]),
+    review: parseText(body?.review, 20_000, 'La reseña'),
+    rating: parseRating(body?.rating),
+    favorite: Boolean(body?.favorite),
+    beatenAt: parseDate(body?.beatenAt),
+    art: parseArt(body?.art),
+    sources: parseSources(body?.sources),
+    trophies: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/**
+ * Aplica un cambio parcial sobre un juego existente.
+ * @param {any} game
+ * @param {any} patch
+ */
+export function applyPatch(game, patch) {
+  if ('title' in patch) {
+    game.title = parseTitle(patch.title);
+    game.sortKey = sortKey(game.title);
+  }
+  if ('year' in patch) game.year = parseYear(patch.year);
+  if ('platform' in patch) game.platform = parsePlatform(patch.platform);
+  if ('availablePlatforms' in patch) game.availablePlatforms = normalisePlatforms(patch.availablePlatforms);
+  if ('review' in patch) game.review = parseText(patch.review, 20_000, 'La reseña');
+  if ('rating' in patch) game.rating = parseRating(patch.rating);
+  if ('favorite' in patch) game.favorite = Boolean(patch.favorite);
+  if ('beatenAt' in patch) game.beatenAt = parseDate(patch.beatenAt);
+  if ('art' in patch) game.art = { ...game.art, ...parseArt(patch.art) };
+  if ('sources' in patch) {
+    const next = parseSources({ ...game.sources, ...patch.sources });
+    game.sources = next;
+  }
+  // La plataforma elegida siempre debe figurar entre las disponibles.
+  if (game.platform && !game.availablePlatforms.includes(game.platform)) {
+    game.availablePlatforms = normalisePlatforms([...game.availablePlatforms, game.platform]);
+  }
+  return game;
+}
+
+/**
+ * Normaliza un trofeo venido de un proveedor o creado a mano.
+ * @param {any} raw
+ * @param {number} index
+ */
+export function buildTrophy(raw, index = 0) {
+  const url = (v) => (typeof v === 'string' && /^https?:\/\//.test(v) ? v : null);
+  const name = String(raw?.name ?? '').trim();
+  if (!name) throw new ValidationError('El trofeo necesita un nombre.');
+  return {
+    id: newId(),
+    externalId: raw?.externalId != null ? String(raw.externalId) : null,
+    name: name.slice(0, 300),
+    description: String(raw?.description ?? '').slice(0, 2000),
+    icon: url(raw?.icon),
+    iconLocked: url(raw?.iconLocked),
+    points: Number.isFinite(Number(raw?.points)) ? Number(raw.points) : null,
+    hidden: Boolean(raw?.hidden),
+    rarity: Number.isFinite(Number(raw?.rarity)) ? Number(raw.rarity) : null,
+    unlocked: Boolean(raw?.unlocked),
+    unlockedAt: raw?.unlockedAt ? String(raw.unlockedAt) : null,
+    source: ['steam', 'retroachievements', 'manual'].includes(raw?.source) ? raw.source : 'manual',
+    order: Number.isFinite(Number(raw?.order)) ? Number(raw.order) : index,
+  };
+}
+
+/** Migra registros de versiones antiguas para que la UI nunca vea huecos. */
+export function hydrateGame(game) {
+  game.sortKey ??= sortKey(game.title ?? '');
+  game.availablePlatforms = normalisePlatforms(game.availablePlatforms);
+  game.art = parseArt(game.art);
+  game.sources = parseSources(game.sources);
+  game.trophies ??= [];
+  game.review ??= '';
+  game.favorite = Boolean(game.favorite);
+  return game;
+}
