@@ -29,7 +29,10 @@ function rowToGame(row) {
     id: row.id,
     title: row.title,
     sortKey: row.sort_key,
-    year: Number(row.year),
+    // La columna es NOT NULL desde la primera versión y SQLite no deja
+    // aflojarla sin reconstruir la tabla, así que «desconocido» se guarda como
+    // 0 y se traduce aquí. Fuera de este fichero el año es number | null.
+    year: Number(row.year) > 0 ? Number(row.year) : null,
     platform: row.platform,
     status: row.status ?? 'beaten',
     availablePlatforms: parseJson(row.available_platforms, []),
@@ -73,7 +76,7 @@ const gameValues = (game) => [
   game.id,
   game.title,
   game.sortKey,
-  game.year,
+  game.year ?? 0,
   game.platform,
   game.status ?? 'beaten',
   JSON.stringify(game.availablePlatforms ?? []),

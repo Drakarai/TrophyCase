@@ -35,6 +35,10 @@ esquina.
   Junto al botón de **sincronizar trofeos**, que relee de una vez el progreso de
   todos los juegos enganchados, es lo que hace que la app tenga sentido abrirla
   a diario y no sólo el día que te pasas algo.
+- **Año «Desconocido».** Si te pasaste un juego pero no recuerdas cuándo, se
+  deja el año en blanco y va a un apartado propio al final de la estantería, con
+  la misma división por consolas que los demás años. Si algún día te acuerdas,
+  se lo pones desde su ficha.
 - **Rejugadas.** Si te vuelves a pasar un juego, se apunta como otra vez más y
   aparece en el año de cada partida, sin duplicar el registro. Las baldosas
   indican de cuál se trata («2.ª vez»), numeradas por orden cronológico.

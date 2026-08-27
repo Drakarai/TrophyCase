@@ -2133,3 +2133,11 @@ a {
   color: var(--text-soft);
   font-family: var(--font-ui);
 }
+
+/* Los juegos sin año van al final de la estantería y se distinguen del resto:
+   no son un año más, son «no me acuerdo». */
+.year__plate--sinanio {
+  background: var(--panel-2);
+  border-style: dashed;
+  color: var(--text-soft);
+}

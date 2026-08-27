@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, setUnauthorizedHandler } from './lib/api';
 import {
   claveAparicion,
+  compararAnios,
+  etiquetaAnio,
   expandirApariciones,
   groupByPlatformThenYear,
   groupByYearThenPlatform,
@@ -85,7 +87,8 @@ export function App() {
 
   const [query, setQuery] = useState('');
   const [platformFilter, setPlatformFilter] = useState<string | null>(null);
-  const [yearFilter, setYearFilter] = useState<number | null>(null);
+  // `null` = todos los años; `'desconocido'` = sólo los que no tienen año.
+  const [yearFilter, setYearFilter] = useState<number | 'desconocido' | null>(null);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -209,12 +212,11 @@ export function App() {
         return false;
       }
       if (platformFilter && game.platform !== platformFilter) return false;
-      if (
-        yearFilter &&
-        game.year !== yearFilter &&
-        !game.replays.some((replay) => replay.year === yearFilter)
-      ) {
-        return false;
+      if (yearFilter !== null) {
+        const buscado = yearFilter === 'desconocido' ? null : yearFilter;
+        const coincide =
+          game.year === buscado || game.replays.some((replay) => replay.year === buscado);
+        if (!coincide) return false;
       }
       if (onlyFavorites && !game.favorite) return false;
       return true;
@@ -252,13 +254,13 @@ export function App() {
   }, [games, platforms]);
 
   const usedYears = useMemo(() => {
-    const años = new Set<number>();
+    const años = new Set<number | null>();
     for (const game of games) {
       if (game.status !== 'beaten') continue;
       años.add(game.year);
       for (const replay of game.replays) años.add(replay.year);
     }
-    return [...años].sort((a, b) => b - a);
+    return [...años].sort(compararAnios);
   }, [games]);
 
   // En móvil los filtros van plegados, así que el botón lleva la cuenta de
@@ -408,14 +410,17 @@ export function App() {
               {vista === 'estanteria' && (
               <div className="field">
                 <select
-                  value={yearFilter ?? ''}
-                  onChange={(event) => setYearFilter(Number(event.target.value) || null)}
+                  value={yearFilter === null ? '' : String(yearFilter)}
+                  onChange={(event) => {
+                    const valor = event.target.value;
+                    setYearFilter(valor === '' ? null : valor === 'desconocido' ? 'desconocido' : Number(valor));
+                  }}
                   aria-label="Filtrar por año"
                 >
                   <option value="">Todos los años</option>
                   {usedYears.map((year) => (
-                    <option key={year} value={year}>
-                      {year}
+                    <option key={year === null ? 'desconocido' : year} value={year === null ? 'desconocido' : year}>
+                      {etiquetaAnio(year)}
                     </option>
                   ))}
                 </select>
@@ -607,8 +612,8 @@ export function App() {
               <section className="year" key={key}>
                 <div className="year__head" onClick={() => toggleSection(key)}>
                   <span className={`year__caret${isOpen ? '' : ' year__caret--closed'}`}>▼</span>
-                  <span className="year__plate">
-                    {section.year}
+                  <span className={`year__plate${section.year === null ? ' year__plate--sinanio' : ''}`}>
+                    {etiquetaAnio(section.year)}
                     <small>
                       {section.total} {section.total === 1 ? 'juego' : 'juegos'}
                     </small>
@@ -670,9 +675,9 @@ export function App() {
                 </div>
                 {isOpen &&
                   section.groups.map((group) => (
-                    <div className="console" key={group.year}>
+                    <div className="console" key={group.year ?? 'desconocido'}>
                       <div className="console__head">
-                        <span className="console__badge">{group.year}</span>
+                        <span className="console__badge">{etiquetaAnio(group.year)}</span>
                         <span className="console__count">{group.apariciones.length}</span>
                       </div>
                       <div className="channels">

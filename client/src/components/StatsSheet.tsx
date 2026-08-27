@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { expandirApariciones, formatRating } from '../lib/format';
+import { compararAnios, etiquetaAnio, expandirApariciones, formatRating } from '../lib/format';
 import type { Game, Platform } from '../lib/types';
 import { Sheet } from './Sheet';
 import { Stars } from './StarRating';
@@ -18,7 +18,8 @@ interface Props {
  *              hacerle una captura, que es lo que uno acaba haciendo).
  */
 export function StatsSheet({ games, platforms, onClose }: Props) {
-  const [anio, setAnio] = useState<number | null>(null);
+  // `null` = «Todo»; `'desconocido'` = los que no tienen año.
+  const [anio, setAnio] = useState<number | 'desconocido' | null>(null);
 
   // Ni lo pendiente ni lo que estás jugando cuenta como pasado: no tienen año
   // ni nota todavía.
@@ -30,30 +31,45 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
   const apariciones = useMemo(() => expandirApariciones(pasados), [pasados]);
 
   const anios = useMemo(
-    () => [...new Set(apariciones.map((a) => a.year))].sort((a, b) => b - a),
+    () => [...new Set(apariciones.map((a) => a.year))].sort(compararAnios),
     [apariciones],
   );
 
-  const seleccion = useMemo(
-    () => (anio === null ? pasados : apariciones.filter((a) => a.year === anio).map((a) => a.game)),
-    [pasados, apariciones, anio],
-  );
+  const seleccion = useMemo(() => {
+    if (anio === null) return pasados;
+    const buscado = anio === 'desconocido' ? null : anio;
+    return apariciones.filter((a) => a.year === buscado).map((a) => a.game);
+  }, [pasados, apariciones, anio]);
+
 
   const resumen = useMemo(() => calcular(seleccion), [seleccion]);
 
   return (
-    <Sheet title={anio === null ? 'Tus números' : `Resumen de ${anio}`} onClose={onClose} narrow>
+    <Sheet
+      title={anio === null ? 'Tus números' : anio === 'desconocido' ? 'Juegos sin año' : `Resumen de ${anio}`}
+      onClose={onClose}
+      narrow
+    >
       <div className="sheet__body">
         {anios.length > 0 && (
           <div className="chips" style={{ marginBottom: 18 }}>
             <button type="button" className="chip" aria-pressed={anio === null} onClick={() => setAnio(null)}>
               Todo
             </button>
-            {anios.map((y) => (
-              <button key={y} type="button" className="chip" aria-pressed={anio === y} onClick={() => setAnio(y)}>
-                {y}
-              </button>
-            ))}
+            {anios.map((y) => {
+              const clave = y === null ? ('desconocido' as const) : y;
+              return (
+                <button
+                  key={clave}
+                  type="button"
+                  className="chip"
+                  aria-pressed={anio === clave}
+                  onClick={() => setAnio(clave)}
+                >
+                  {etiquetaAnio(y)}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -79,7 +95,9 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
             <div className="stat-grid">
               <div className="stat">
                 <div className="stat__value">{resumen.total}</div>
-                <div className="stat__label">{anio === null ? 'Juegos pasados' : `Pasados en ${anio}`}</div>
+                <div className="stat__label">
+                  {anio === null ? 'Juegos pasados' : anio === 'desconocido' ? 'Sin año' : `Pasados en ${anio}`}
+                </div>
               </div>
               <div className="stat">
                 <div className="stat__value">
@@ -106,7 +124,11 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
                 {resumen.mejor.art.grid && <img src={resumen.mejor.art.grid} alt="" />}
                 <div>
                   <div className="destacado__etiqueta">
-                    {anio === null ? 'Lo mejor que has jugado' : `Lo mejor de ${anio}`}
+                    {anio === null
+                      ? 'Lo mejor que has jugado'
+                      : anio === 'desconocido'
+                        ? 'Lo mejor de los que no recuerdas'
+                        : `Lo mejor de ${anio}`}
                   </div>
                   <div className="destacado__titulo">{resumen.mejor.title}</div>
                   <div className="row" style={{ marginTop: 6 }}>
@@ -122,7 +144,11 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
               <div className="card" style={{ marginBottom: 14 }}>
                 <div className="card__title">Por año</div>
                 <Barras
-                  filas={resumen.porAnio.map(([y, n]) => ({ clave: String(y), etiqueta: String(y), valor: n }))}
+                  filas={resumen.porAnio.map(([y, n]) => ({
+                    clave: y === null ? 'desconocido' : String(y),
+                    etiqueta: etiquetaAnio(y),
+                    valor: n,
+                  }))}
                 />
               </div>
             )}
@@ -149,7 +175,7 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
                         {game.title}
                       </span>
                       <span className="bar__count">
-                        {formatRating(game.rating)} ★{anio === null ? ` · ${game.year}` : ''}
+                        {formatRating(game.rating)} ★{anio === null ? ` · ${etiquetaAnio(game.year)}` : ''}
                       </span>
                     </div>
                   ))}
@@ -159,7 +185,9 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
 
             {anio !== null && (
               <p className="muted" style={{ marginTop: 16, textAlign: 'center' }}>
-                Hazle una captura si quieres enseñarlo.
+                {anio === 'desconocido'
+                  ? 'Si te acuerdas de cuándo te pasaste alguno, entra en su ficha y ponle el año.'
+                  : 'Hazle una captura si quieres enseñarlo.'}
               </p>
             )}
           </>
@@ -195,7 +223,7 @@ function Barras({ filas }: { filas: Array<{ clave: string; etiqueta: string; val
 
 function calcular(juegos: Game[]) {
   const puntuados = juegos.filter((g) => g.rating !== null);
-  const porAnio = new Map<number, number>();
+  const porAnio = new Map<number | null, number>();
   const porConsola = new Map<string, number>();
   for (const game of juegos) {
     // Cada vez que te lo pasaste cuenta en su año.
@@ -210,7 +238,7 @@ function calcular(juegos: Game[]) {
     media: puntuados.length ? puntuados.reduce((s, g) => s + (g.rating ?? 0), 0) / puntuados.length : null,
     trofeos: juegos.reduce((s, g) => s + g.trophyStats.unlocked, 0),
     completados: juegos.filter((g) => g.trophyStats.total > 0 && g.trophyStats.unlocked === g.trophyStats.total).length,
-    porAnio: [...porAnio.entries()].sort((a, b) => b[0] - a[0]),
+    porAnio: [...porAnio.entries()].sort((a, b) => compararAnios(a[0], b[0])),
     porConsola: [...porConsola.entries()].sort((a, b) => b[1] - a[1]),
     mejor: ordenadosPorNota[0] ?? null,
     mejores: ordenadosPorNota.slice(0, 5),

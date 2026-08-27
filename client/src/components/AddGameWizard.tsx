@@ -42,7 +42,8 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
 
   // --- paso 3: tu ficha ---
   const [status, setStatus] = useState<'beaten' | 'playing' | 'pending'>('beaten');
-  const [year, setYear] = useState(new Date().getFullYear());
+  // `null` = no te acuerdas de cuándo te lo pasaste.
+  const [year, setYear] = useState<number | null>(new Date().getFullYear());
   const [rating, setRating] = useState<number | null>(null);
   const [review, setReview] = useState('');
   const [beatenAt, setBeatenAt] = useState('');
@@ -349,9 +350,23 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
                     type="number"
                     min={1970}
                     max={2100}
-                    value={year}
+                    value={year ?? ''}
+                    disabled={year === null}
+                    placeholder="Desconocido"
                     onChange={(event) => setYear(Number(event.target.value))}
                   />
+                  <button
+                    type="button"
+                    className="chip"
+                    style={{ marginTop: 8 }}
+                    aria-pressed={year === null}
+                    onClick={() => {
+                      setYear(year === null ? new Date().getFullYear() : null);
+                      if (year !== null) setBeatenAt('');
+                    }}
+                  >
+                    No me acuerdo del año
+                  </button>
                 </div>
 
                 <div className="setting">
@@ -374,7 +389,10 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
                 </div>
 
                 <div className="row row--wrap">
-                  <div className="setting" style={{ flex: 1, minWidth: 180, marginBottom: 0 }}>
+                  <div
+                    className="setting"
+                    style={{ flex: 1, minWidth: 180, marginBottom: 0, opacity: year === null ? 0.45 : 1 }}
+                  >
                     <label className="setting__label" htmlFor="wizard-date">
                       Fecha exacta <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>(opcional)</span>
                     </label>
@@ -382,6 +400,7 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
                       id="wizard-date"
                       type="date"
                       value={beatenAt}
+                      disabled={year === null}
                       onChange={(event) => {
                         setBeatenAt(event.target.value);
                         const parsed = Number(event.target.value.slice(0, 4));

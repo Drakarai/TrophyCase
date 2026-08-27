@@ -31,10 +31,16 @@ export function parseRating(value) {
   return halves / 2;
 }
 
+/**
+ * Año en que te lo pasaste. `null` significa «no me acuerdo»: hay juegos
+ * antiguos de los que uno recuerda habérselos pasado pero no cuándo, y
+ * obligarle a inventarse una fecha ensuciaría la estantería.
+ */
 export function parseYear(value) {
+  if (value === null || value === undefined || value === '') return null;
   const num = Number(value);
   if (!Number.isInteger(num) || num < MIN_YEAR || num > MAX_YEAR) {
-    throw new ValidationError(`El año tiene que estar entre ${MIN_YEAR} y ${MAX_YEAR}.`);
+    throw new ValidationError(`El año tiene que estar entre ${MIN_YEAR} y ${MAX_YEAR}, o quedarse en blanco.`);
   }
   return num;
 }

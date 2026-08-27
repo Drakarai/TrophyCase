@@ -49,7 +49,8 @@ export type SortMode = 'title' | 'rating' | 'recent' | 'trophies';
  */
 export interface Aparicion {
   game: Game;
-  year: number;
+  /** `null` = te lo pasaste pero no recuerdas cuándo. */
+  year: number | null;
   /** 1 = la primera vez que te lo pasaste, 2 = la segunda… */
   vez: number;
   /** Cuántas veces te lo has pasado en total. */
@@ -72,7 +73,8 @@ export function expandirApariciones(games: Game[]): Aparicion[] {
       ...game.replays.map((replay) => ({ year: replay.year, date: replay.date })),
     ].sort(
       (a, b) =>
-        a.year - b.year ||
+        // Las partidas sin año van al final: no se pueden situar en el tiempo.
+        (a.year ?? Infinity) - (b.year ?? Infinity) ||
         // Sin fecha exacta, la que la tiene va antes dentro del mismo año.
         String(a.date ?? '9999').localeCompare(String(b.date ?? '9999')),
     );
@@ -86,6 +88,9 @@ export function expandirApariciones(games: Game[]): Aparicion[] {
 
 /** Identificador único de una aparición: un juego puede salir en varios años. */
 export const claveAparicion = (a: Aparicion) => `${a.game.id}-${a.vez}`;
+
+/** Cómo se llama un año en pantalla. */
+export const etiquetaAnio = (year: number | null) => (year === null ? 'Desconocido' : String(year));
 
 function ordenar(apariciones: Aparicion[], mode: SortMode): Aparicion[] {
   const lista = [...apariciones];
@@ -115,8 +120,15 @@ function byReleaseYear(platforms: Map<string, Platform>) {
     (platforms.get(a)?.year ?? 9999) - (platforms.get(b)?.year ?? 9999) || a.localeCompare(b);
 }
 
+/** Ordena años de más reciente a más antiguo, dejando «desconocido» el último. */
+export function compararAnios(a: number | null, b: number | null): number {
+  if (a === null) return b === null ? 0 : 1;
+  if (b === null) return -1;
+  return b - a;
+}
+
 export interface YearSection {
-  year: number;
+  year: number | null;
   total: number;
   groups: Array<{ slug: string; apariciones: Aparicion[] }>;
 }
@@ -127,7 +139,7 @@ export function groupByYearThenPlatform(
   platforms: Map<string, Platform>,
   sort: SortMode,
 ): YearSection[] {
-  const years = new Map<number, Map<string, Aparicion[]>>();
+  const years = new Map<number | null, Map<string, Aparicion[]>>();
   for (const aparicion of apariciones) {
     if (!years.has(aparicion.year)) years.set(aparicion.year, new Map());
     const byPlatform = years.get(aparicion.year)!;
@@ -137,7 +149,7 @@ export function groupByYearThenPlatform(
   }
   const order = byReleaseYear(platforms);
   return [...years.entries()]
-    .sort((a, b) => b[0] - a[0])
+    .sort((a, b) => compararAnios(a[0], b[0]))
     .map(([year, byPlatform]) => ({
       year,
       total: [...byPlatform.values()].reduce((sum, list) => sum + list.length, 0),
@@ -150,7 +162,7 @@ export function groupByYearThenPlatform(
 export interface PlatformSection {
   slug: string;
   total: number;
-  groups: Array<{ year: number; apariciones: Aparicion[] }>;
+  groups: Array<{ year: number | null; apariciones: Aparicion[] }>;
 }
 
 /** Al revés: consola primero, años dentro. */
@@ -169,7 +181,7 @@ export function groupByPlatformThenYear(
   return [...bySlug.entries()]
     .sort((a, b) => order(a[0], b[0]))
     .map(([slug, list]) => {
-      const byYear = new Map<number, Aparicion[]>();
+      const byYear = new Map<number | null, Aparicion[]>();
       for (const aparicion of list) {
         if (!byYear.has(aparicion.year)) byYear.set(aparicion.year, []);
         byYear.get(aparicion.year)!.push(aparicion);
@@ -178,7 +190,7 @@ export function groupByPlatformThenYear(
         slug,
         total: list.length,
         groups: [...byYear.entries()]
-          .sort((a, b) => b[0] - a[0])
+          .sort((a, b) => compararAnios(a[0], b[0]))
           .map(([year, entradas]) => ({ year, apariciones: ordenar(entradas, sort) })),
       };
     });

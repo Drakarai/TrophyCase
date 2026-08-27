@@ -44,7 +44,8 @@ export type GameStatus = 'pending' | 'playing' | 'beaten';
 
 /** Una vez que te volviste a pasar el juego, además de la primera. */
 export interface Replay {
-  year: number;
+  /** `null` = no recuerdas de cuándo. */
+  year: number | null;
   date: string | null;
 }
 
@@ -52,7 +53,8 @@ export interface Game {
   id: string;
   title: string;
   sortKey: string;
-  year: number;
+  /** Año en que te lo pasaste. `null` = no te acuerdas. */
+  year: number | null;
   status: GameStatus;
   platform: string;
   platformName: string;
