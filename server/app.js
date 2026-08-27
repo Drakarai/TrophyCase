@@ -23,8 +23,20 @@ export async function createApp() {
   app.set('trust proxy', 1);
   app.use(jsonBody({ limit: '25mb' }));
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, database: describeDatabase() });
+  // Sirve para comprobar de un vistazo, desde el navegador, que la función
+  // responde y contra qué base de datos está hablando.
+  app.get('/api/health', (req, res) => {
+    res.json({ ok: true, database: describeDatabase(), ruta: req.originalUrl });
+  });
+
+  // Si la reescritura del alojamiento perdiera la ruta original, la petición
+  // aterrizaría aquí sin camino que seguir. Decirlo tal cual, porque si no cae
+  // en la comprobación de sesión y el mensaje despista por completo.
+  app.all('/api', (_req, res) => {
+    res.status(500).json({
+      error:
+        'La petición llegó sin la ruta original, así que no se sabe qué se pedía. Es un fallo de configuración del enrutado, no de tu cuenta.',
+    });
   });
 
   // Lo único abierto sin sesión: entrar y crear la cuenta.
@@ -36,8 +48,10 @@ export async function createApp() {
   app.use('/api/discover', discoverRouter);
   app.use('/api/settings', settingsRouter);
 
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'Esa ruta de la API no existe.' });
+  app.use('/api', (req, res) => {
+    res.status(404).json({
+      error: `Esa ruta de la API no existe: ${req.method} ${req.originalUrl}`,
+    });
   });
 
   return app;

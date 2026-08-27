@@ -1,9 +1,12 @@
 import { createApp, errorHandler } from '../server/app.js';
 
 /**
- * Punto de entrada en Vercel: cualquier petición a /api/... acaba aquí por
- * enrutado de ficheros (el comodín [...path]). Los estáticos de la PWA los
- * sirve Vercel directamente desde `dist`, sin pasar por Node.
+ * Punto de entrada en Vercel: cualquier petición a /api/... acaba aquí por la
+ * reescritura declarada en vercel.json. Los estáticos de la PWA los sirve
+ * Vercel directamente desde `dist`, sin pasar por Node.
+ *
+ * La reescritura no cambia la URL que ve la función: Express sigue enrutando
+ * por /api/loquesea, igual que en local.
  *
  * La aplicación se construye una vez por instancia; las que se reutilizan en
  * caliente se saltan la creación del esquema y responden al instante.
