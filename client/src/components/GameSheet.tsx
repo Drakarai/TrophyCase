@@ -75,7 +75,7 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
             </div>
           </div>
           <div className="hero__facts">
-            <button type="button" className="btn btn--icon" onClick={onClose} aria-label="Cerrar">
+            <button type="button" className="btn btn--icon hero__close" onClick={onClose} aria-label="Cerrar">
               ✕
             </button>
           </div>

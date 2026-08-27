@@ -1719,7 +1719,17 @@ a {
   /* --- superposiciones a pantalla completa --- */
   .overlay {
     padding: 0;
-    align-items: stretch;
+    /* Nada de `stretch`: obligaría al panel a medir exactamente la pantalla, y
+       como el panel recorta lo que sobra, todo lo que no cabe en el primer
+       pantallazo quedaba escondido y sin forma de llegar a ello. Con
+       `flex-start` el panel mide lo que mide su contenido y es la capa de
+       fuera la que se desplaza. */
+    align-items: flex-start;
+    /* Que el gesto no arrastre la página de debajo al llegar al final. */
+    overscroll-behavior: contain;
+    /* El desenfoque del fondo no se ve —el panel tapa la pantalla entera— y en
+       un móvil cuesta caro al desplazar. */
+    backdrop-filter: none;
   }
 
   .sheet,
@@ -1729,6 +1739,9 @@ a {
     margin: 0;
     border: none;
     border-radius: 0;
+    /* Sin esquinas redondeadas no hay nada que recortar, y recortar aquí es
+       justo lo que rompía el desplazamiento y las cabeceras pegajosas. */
+    overflow: visible;
   }
 
   .sheet__head {
@@ -1768,6 +1781,16 @@ a {
 
   .hero__poster {
     width: 76px;
+  }
+
+  /* La ficha de un juego con muchos trofeos mide varios miles de píxeles: si el
+     botón de cerrar se fuera con el desplazamiento, no habría forma de salir. */
+  .hero__close {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: 10px;
+    z-index: 70;
+    box-shadow: var(--shadow-lg);
   }
 
   .hero__title {
