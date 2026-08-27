@@ -79,6 +79,51 @@ libraryRouter.delete('/games/:id', async (req, res, next) => {
   }
 });
 
+// --- Rejugadas -------------------------------------------------------------
+
+/**
+ * Apunta que te has vuelto a pasar el juego.
+ *
+ * La primera vez vive en `year`/`beatenAt`; ésta y las siguientes se acumulan
+ * en `replays`, de modo que el juego aparece en todos los años en los que te lo
+ * pasaste sin duplicar el registro.
+ */
+libraryRouter.post('/games/:id/replays', async (req, res, next) => {
+  try {
+    const hoy = new Date();
+    const date = req.body?.date === undefined ? hoy.toISOString().slice(0, 10) : req.body.date;
+    const year = req.body?.year ?? (date ? Number(String(date).slice(0, 4)) : hoy.getFullYear());
+
+    const updated = await store.updateGame(req.params.id, (game) => {
+      hydrateGame(game);
+      // Rejugar algo implica que lo has terminado: si estaba en curso o
+      // pendiente, deja de estarlo.
+      game.status = 'beaten';
+      applyPatch(game, { replays: [...game.replays, { year, date }] });
+    });
+    if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
+    res.json({ game: { ...summarise(updated), trophies: updated.trophies } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+libraryRouter.delete('/games/:id/replays/:indice', async (req, res, next) => {
+  try {
+    const indice = Number(req.params.indice);
+    const updated = await store.updateGame(req.params.id, (game) => {
+      hydrateGame(game);
+      if (Number.isInteger(indice) && indice >= 0 && indice < game.replays.length) {
+        game.replays.splice(indice, 1);
+      }
+    });
+    if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
+    res.json({ game: { ...summarise(updated), trophies: updated.trophies } });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // --- Trofeos ---------------------------------------------------------------
 
 /**

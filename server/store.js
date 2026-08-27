@@ -37,6 +37,7 @@ function rowToGame(row) {
     rating: row.rating === null || row.rating === undefined ? null : Number(row.rating),
     favorite: Boolean(row.favorite),
     beatenAt: row.beaten_at ?? null,
+    replays: parseJson(row.replays, []),
     art: parseJson(row.art, {}),
     sources: parseJson(row.sources, {}),
     createdAt: row.created_at,
@@ -65,7 +66,7 @@ function rowToTrophy(row) {
 
 const gameColumns = [
   'id', 'title', 'sort_key', 'year', 'platform', 'status', 'available_platforms', 'review',
-  'rating', 'favorite', 'beaten_at', 'art', 'sources', 'created_at', 'updated_at',
+  'rating', 'favorite', 'beaten_at', 'replays', 'art', 'sources', 'created_at', 'updated_at',
 ];
 
 const gameValues = (game) => [
@@ -80,6 +81,7 @@ const gameValues = (game) => [
   game.rating ?? null,
   game.favorite ? 1 : 0,
   game.beatenAt ?? null,
+  JSON.stringify(game.replays ?? []),
   JSON.stringify(game.art ?? {}),
   JSON.stringify(game.sources ?? {}),
   game.createdAt,

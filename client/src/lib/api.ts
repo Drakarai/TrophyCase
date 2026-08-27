@@ -92,6 +92,12 @@ export const api = {
     request<{ game: GameDetail }>(`/games/${id}`, { method: 'PATCH', body: json(patch) }).then((r) => r.game),
   deleteGame: (id: string) => request<void>(`/games/${id}`, { method: 'DELETE' }),
 
+  // --- rejugadas ---
+  addReplay: (id: string, body: { year?: number; date?: string | null } = {}) =>
+    request<{ game: GameDetail }>(`/games/${id}/replays`, { method: 'POST', body: json(body) }).then((r) => r.game),
+  deleteReplay: (id: string, indice: number) =>
+    request<{ game: GameDetail }>(`/games/${id}/replays/${indice}`, { method: 'DELETE' }).then((r) => r.game),
+
   // --- trofeos ---
   importTrophies: (id: string, body: { source: TrophySource; appId?: number; gameId?: number; syncProgress?: boolean }) =>
     request<{ game: GameDetail; imported: number; warning: string | null }>(`/games/${id}/trophies/import`, {

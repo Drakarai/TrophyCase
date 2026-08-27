@@ -52,11 +52,13 @@ export function parseDate(value) {
 /**
  * En qué punto está el juego.
  *
+ *  · `pending` — lo quieres jugar. Vive en su propio apartado, aparte de la
+ *                estantería.
  *  · `playing` — lo estás jugando ahora. No tiene año ni nota todavía.
  *  · `beaten`  — pasado. Es el estado por defecto y el que ocupa la estantería
  *                por años.
  */
-export const ESTADOS = ['playing', 'beaten'];
+export const ESTADOS = ['pending', 'playing', 'beaten'];
 
 export function parseStatus(value) {
   if (value === undefined || value === null || value === '') return 'beaten';
@@ -128,6 +130,27 @@ function parseSources(value) {
   };
 }
 
+/**
+ * Las veces que te has vuelto a pasar un juego, además de la primera.
+ *
+ * La primera vez sigue viviendo en `year` y `beatenAt`, que es lo que ya había;
+ * aquí van sólo las siguientes. Así un juego rejugado aparece en todos los años
+ * en los que te lo pasaste sin tener que duplicar el registro.
+ *
+ * @param {unknown} value
+ */
+export function parseReplays(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entrada) => ({
+      year: parseYear(entrada?.year),
+      date: parseDate(entrada?.date),
+    }))
+    // De más antigua a más reciente, que es como se leen.
+    .sort((a, b) => a.year - b.year || String(a.date ?? '').localeCompare(String(b.date ?? '')))
+    .slice(0, 50);
+}
+
 /** Clave para ordenar títulos ignorando artículos y acentos. */
 export function sortKey(title) {
   return String(title)
@@ -160,6 +183,7 @@ export function buildGame(body) {
     rating: parseRating(body?.rating),
     favorite: Boolean(body?.favorite),
     beatenAt: parseDate(body?.beatenAt),
+    replays: parseReplays(body?.replays),
     art: parseArt(body?.art),
     sources: parseSources(body?.sources),
     trophies: [],
@@ -186,6 +210,7 @@ export function applyPatch(game, patch) {
   if ('rating' in patch) game.rating = parseRating(patch.rating);
   if ('favorite' in patch) game.favorite = Boolean(patch.favorite);
   if ('beatenAt' in patch) game.beatenAt = parseDate(patch.beatenAt);
+  if ('replays' in patch) game.replays = parseReplays(patch.replays);
   if ('art' in patch) mergeArt(game.art, patch.art);
   if ('sources' in patch) {
     const next = parseSources({ ...game.sources, ...patch.sources });
@@ -233,6 +258,7 @@ export function hydrateGame(game) {
   game.art = parseArt(game.art);
   game.sources = parseSources(game.sources);
   game.trophies ??= [];
+  game.replays = parseReplays(game.replays);
   game.review ??= '';
   game.favorite = Boolean(game.favorite);
   return game;

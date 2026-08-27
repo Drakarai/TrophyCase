@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, setUnauthorizedHandler } from './lib/api';
 import {
+  claveAparicion,
+  expandirApariciones,
   groupByPlatformThenYear,
   groupByYearThenPlatform,
   type SortMode,
@@ -16,6 +18,8 @@ import { Toasts, useToasts } from './components/Toasts';
 
 type Theme = 'wii' | 'steam';
 type Grouping = 'year' | 'platform';
+/** Los pendientes viven aparte: mezclarlos con lo pasado ahogaría la estantería. */
+type Vista = 'estanteria' | 'pendientes';
 type Overlay = 'add' | 'settings' | 'stats' | null;
 
 /**
@@ -86,6 +90,7 @@ export function App() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
+  const [vista, setVista] = useState<Vista>('estanteria');
   const [sincronizando, setSincronizando] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [openGame, setOpenGame] = useState<GameDetail | null>(null);
@@ -204,27 +209,41 @@ export function App() {
         return false;
       }
       if (platformFilter && game.platform !== platformFilter) return false;
-      if (yearFilter && game.year !== yearFilter) return false;
+      if (
+        yearFilter &&
+        game.year !== yearFilter &&
+        !game.replays.some((replay) => replay.year === yearFilter)
+      ) {
+        return false;
+      }
       if (onlyFavorites && !game.favorite) return false;
       return true;
     });
   }, [games, query, platformFilter, yearFilter, onlyFavorites]);
 
-  // Lo que estás jugando va en su propia sección arriba: no tiene año todavía,
-  // así que no encaja en la estantería por años.
+  // Lo que estás jugando va en su propia sección arriba de la estantería: no
+  // tiene año todavía, así que no encaja en la agrupación por años.
   const jugando = useMemo(
     () => visible.filter((game) => game.status === 'playing').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     [visible],
   );
-  const pasados = useMemo(() => visible.filter((game) => game.status !== 'playing'), [visible]);
+  const pendientes = useMemo(
+    () => visible.filter((game) => game.status === 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [visible],
+  );
+  // Un juego rejugado aparece en todos los años en que te lo pasaste.
+  const apariciones = useMemo(
+    () => expandirApariciones(visible.filter((game) => game.status === 'beaten')),
+    [visible],
+  );
 
   const yearSections = useMemo(
-    () => (grouping === 'year' ? groupByYearThenPlatform(pasados, platformMap, sort) : []),
-    [grouping, pasados, platformMap, sort],
+    () => (grouping === 'year' ? groupByYearThenPlatform(apariciones, platformMap, sort) : []),
+    [grouping, apariciones, platformMap, sort],
   );
   const platformSections = useMemo(
-    () => (grouping === 'platform' ? groupByPlatformThenYear(pasados, platformMap, sort) : []),
-    [grouping, pasados, platformMap, sort],
+    () => (grouping === 'platform' ? groupByPlatformThenYear(apariciones, platformMap, sort) : []),
+    [grouping, apariciones, platformMap, sort],
   );
 
   const usedPlatforms = useMemo(() => {
@@ -232,13 +251,20 @@ export function App() {
     return platforms.filter((p) => slugs.has(p.slug));
   }, [games, platforms]);
 
-  const usedYears = useMemo(
-    () => [...new Set(games.map((g) => g.year))].sort((a, b) => b - a),
-    [games],
-  );
+  const usedYears = useMemo(() => {
+    const años = new Set<number>();
+    for (const game of games) {
+      if (game.status !== 'beaten') continue;
+      años.add(game.year);
+      for (const replay of game.replays) años.add(replay.year);
+    }
+    return [...años].sort((a, b) => b - a);
+  }, [games]);
 
   // En móvil los filtros van plegados, así que el botón lleva la cuenta de
   // cuántos están puestos: si no, no se ve que la lista está recortada.
+  const pendientesTotal = useMemo(() => games.filter((g) => g.status === 'pending').length, [games]);
+
   const activeFilters = (yearFilter ? 1 : 0) + (platformFilter ? 1 : 0) + (onlyFavorites ? 1 : 0);
 
   /** Relee de una vez el progreso de todos los juegos con trofeos enganchados. */
@@ -307,18 +333,19 @@ export function App() {
             <button
               type="button"
               className="chip"
-              aria-pressed={grouping === 'year'}
-              onClick={() => setGrouping('year')}
+              aria-pressed={vista === 'estanteria'}
+              onClick={() => setVista('estanteria')}
             >
-              Por año
+              Estantería
             </button>
             <button
               type="button"
               className="chip"
-              aria-pressed={grouping === 'platform'}
-              onClick={() => setGrouping('platform')}
+              aria-pressed={vista === 'pendientes'}
+              onClick={() => setVista('pendientes')}
             >
-              Por consola
+              Pendientes
+              {pendientesTotal > 0 && <span className="chip__contador">{pendientesTotal}</span>}
             </button>
           </div>
 
@@ -378,6 +405,7 @@ export function App() {
             </div>
 
             <div className="filters__extra">
+              {vista === 'estanteria' && (
               <div className="field">
                 <select
                   value={yearFilter ?? ''}
@@ -392,6 +420,28 @@ export function App() {
                   ))}
                 </select>
               </div>
+              )}
+
+              {vista === 'estanteria' && (
+                <div className="chips">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={grouping === 'year'}
+                    onClick={() => setGrouping('year')}
+                  >
+                    Por año
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={grouping === 'platform'}
+                    onClick={() => setGrouping('platform')}
+                  >
+                    Por consola
+                  </button>
+                </div>
+              )}
 
               <div className="field">
                 <select
@@ -456,7 +506,7 @@ export function App() {
           </div>
         )}
 
-        {!loading && games.length === 0 && (
+        {!loading && vista === 'estanteria' && games.length === 0 && (
           <div className="empty">
             <div className="empty__mark">🎮</div>
             <h2>Tu estantería está vacía</h2>
@@ -470,7 +520,7 @@ export function App() {
           </div>
         )}
 
-        {!loading && games.length > 0 && visible.length === 0 && (
+        {!loading && vista === 'estanteria' && games.length > 0 && apariciones.length === 0 && jugando.length === 0 && (
           <div className="empty">
             <div className="empty__mark">🔍</div>
             <h2>Nada coincide con eso</h2>
@@ -478,7 +528,51 @@ export function App() {
           </div>
         )}
 
-        {jugando.length > 0 && (
+        {vista === 'pendientes' && (
+          <>
+            {pendientes.length === 0 ? (
+              <div className="empty">
+                <div className="empty__mark">📌</div>
+                <h2>{pendientesTotal === 0 ? 'Nada pendiente' : 'Nada coincide con eso'}</h2>
+                <p>
+                  {pendientesTotal === 0
+                    ? 'Aquí van los juegos que quieres jugar. Al añadir uno, elige «Lo tengo pendiente»; cuando lo empieces, un toque y pasa a «Ahora jugando».'
+                    : 'Prueba a quitar algún filtro.'}
+                </p>
+                {pendientesTotal === 0 && (
+                  <button type="button" className="btn btn--primary" onClick={() => setOverlay('add')}>
+                    Añadir un pendiente
+                  </button>
+                )}
+              </div>
+            ) : (
+              <section className="year">
+                <div className="year__head" style={{ cursor: 'default' }}>
+                  <span className="year__plate">
+                    📌 Pendientes
+                    <small>
+                      {pendientes.length} {pendientes.length === 1 ? 'juego' : 'juegos'}
+                    </small>
+                  </span>
+                  <span className="year__rule" />
+                </div>
+                <div className="channels">
+                  {pendientes.map((game) => (
+                    <Channel
+                      key={game.id}
+                      game={game}
+                      platform={platformMap.get(game.platform)}
+                      onOpen={openDetail}
+                      showPlatform
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {vista === 'estanteria' && jugando.length > 0 && (
           <section className="year playing">
             <div className="year__head" style={{ cursor: 'default' }}>
               <span className="year__plate year__plate--playing">
@@ -504,7 +598,8 @@ export function App() {
           </section>
         )}
 
-        {grouping === 'year' &&
+        {vista === 'estanteria' &&
+          grouping === 'year' &&
           yearSections.map((section) => {
             const key = `y-${section.year}`;
             const isOpen = !collapsed.has(key);
@@ -530,11 +625,18 @@ export function App() {
                             <span className="console__dot" style={{ background: platform?.accent ?? '#888' }} />
                             {platform?.name ?? group.slug}
                           </span>
-                          <span className="console__count">{group.games.length}</span>
+                          <span className="console__count">{group.apariciones.length}</span>
                         </div>
                         <div className="channels">
-                          {group.games.map((game) => (
-                            <Channel key={game.id} game={game} platform={platform} onOpen={openDetail} />
+                          {group.apariciones.map((aparicion) => (
+                            <Channel
+                              key={claveAparicion(aparicion)}
+                              game={aparicion.game}
+                              platform={platform}
+                              onOpen={openDetail}
+                              vez={aparicion.vez}
+                              veces={aparicion.veces}
+                            />
                           ))}
                         </div>
                       </div>
@@ -544,7 +646,8 @@ export function App() {
             );
           })}
 
-        {grouping === 'platform' &&
+        {vista === 'estanteria' &&
+          grouping === 'platform' &&
           platformSections.map((section) => {
             const key = `p-${section.slug}`;
             const isOpen = !collapsed.has(key);
@@ -570,11 +673,18 @@ export function App() {
                     <div className="console" key={group.year}>
                       <div className="console__head">
                         <span className="console__badge">{group.year}</span>
-                        <span className="console__count">{group.games.length}</span>
+                        <span className="console__count">{group.apariciones.length}</span>
                       </div>
                       <div className="channels">
-                        {group.games.map((game) => (
-                          <Channel key={game.id} game={game} platform={platform} onOpen={openDetail} />
+                        {group.apariciones.map((aparicion) => (
+                          <Channel
+                            key={claveAparicion(aparicion)}
+                            game={aparicion.game}
+                            platform={platform}
+                            onOpen={openDetail}
+                            vez={aparicion.vez}
+                            veces={aparicion.veces}
+                          />
                         ))}
                       </div>
                     </div>

@@ -71,6 +71,7 @@ const TABLAS = [
      rating              REAL,
      favorite            INTEGER NOT NULL DEFAULT 0,
      beaten_at           TEXT,
+     replays             TEXT NOT NULL DEFAULT '[]',
      art                 TEXT NOT NULL DEFAULT '{}',
      sources             TEXT NOT NULL DEFAULT '{}',
      created_at          TEXT NOT NULL,
@@ -114,6 +115,7 @@ const INDICES = [
  */
 const COLUMNAS_NUEVAS = [
   { tabla: 'games', columna: 'status', definicion: "TEXT NOT NULL DEFAULT 'beaten'" },
+  { tabla: 'games', columna: 'replays', definicion: "TEXT NOT NULL DEFAULT '[]'" },
 ];
 
 async function migrar() {

@@ -67,10 +67,11 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
               <h1 className="hero__title">{game.title}</h1>
             )}
             <div className="row" style={{ marginTop: 10 }}>
-              {game.status === 'playing' ? (
-                <span className="pill pill--playing">🎮 Jugando</span>
-              ) : (
-                <span className="pill pill--accent">{game.year}</span>
+              {game.status === 'playing' && <span className="pill pill--playing">🎮 Jugando</span>}
+              {game.status === 'pending' && <span className="pill pill--pending">📌 Pendiente</span>}
+              {game.status === 'beaten' && <span className="pill pill--accent">{game.year}</span>}
+              {game.status === 'beaten' && game.replays.length > 0 && (
+                <span className="pill pill--repeat">{game.replays.length + 1} veces</span>
               )}
               <span className="pill" style={{ background: platform?.accent ?? undefined }}>
                 {game.platformName}
@@ -89,6 +90,18 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
       <div className="detail">
         {/* --- columna izquierda: tu ficha --- */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {game.status === 'pending' && (
+            <div className="card card--destacada">
+              <div className="card__title">Lo tienes pendiente</div>
+              <p className="muted" style={{ marginBottom: 12 }}>
+                Cuando lo empieces, dale aquí y pasa a «Ahora jugando».
+              </p>
+              <button type="button" className="btn btn--primary" onClick={() => void patch({ status: 'playing' })}>
+                🎮 Empezar a jugarlo
+              </button>
+            </div>
+          )}
+
           {game.status === 'playing' && (
             <div className="card card--destacada">
               <div className="card__title">Lo estás jugando</div>
@@ -219,6 +232,56 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
               </div>
             )}
           </div>
+
+          {game.status === 'beaten' && (
+            <div className="card">
+              <div className="card__title">Veces que te lo has pasado</div>
+              <ol className="veces">
+                <li>
+                  <span className="veces__num">1.ª</span>
+                  <span className="veces__fecha">{game.beatenAt ? formatDate(game.beatenAt) : `en ${game.year}`}</span>
+                </li>
+                {game.replays.map((replay, indice) => (
+                  <li key={`${replay.year}-${replay.date}-${indice}`}>
+                    <span className="veces__num">{indice + 2}.ª</span>
+                    <span className="veces__fecha">{replay.date ? formatDate(replay.date) : `en ${replay.year}`}</span>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      aria-label="Quitar esta vez"
+                      onClick={() =>
+                        api
+                          .deleteReplay(game.id, indice)
+                          .then(onChange)
+                          .catch((err: ApiError) => notify(err.message, 'bad'))
+                      }
+                    >
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <button
+                type="button"
+                className="btn btn--sm"
+                style={{ marginTop: 10 }}
+                onClick={() =>
+                  api
+                    .addReplay(game.id)
+                    .then((actualizado) => {
+                      onChange(actualizado);
+                      notify(`Apuntado: te lo has pasado ${actualizado.replays.length + 1} veces.`, 'good');
+                    })
+                    .catch((err: ApiError) => notify(err.message, 'bad'))
+                }
+              >
+                🔁 Me lo he vuelto a pasar
+              </button>
+              <p className="muted" style={{ marginTop: 8 }}>
+                Aparecerá también en el año de cada rejugada.
+              </p>
+            </div>
+          )}
 
           <div className="card">
             <div className="card__title">Imágenes</div>

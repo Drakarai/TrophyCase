@@ -6,13 +6,17 @@ interface Props {
   platform: Platform | undefined;
   onOpen: (game: Game) => void;
   showPlatform?: boolean;
+  /** Cuál de las veces que te lo pasaste representa esta baldosa (1 = la primera). */
+  vez?: number;
+  /** Cuántas veces te lo has pasado en total. */
+  veces?: number;
 }
 
 /**
  * Un "canal": la baldosa de la estantería. Carátula vertical de SteamGridDB
  * (formato Steam) dentro de un marco acristalado (formato Wii).
  */
-export function Channel({ game, platform, onOpen, showPlatform }: Props) {
+export function Channel({ game, platform, onOpen, showPlatform, vez = 1, veces = 1 }: Props) {
   const { trophyStats } = game;
   const complete = trophyStats.total > 0 && trophyStats.unlocked === trophyStats.total;
 
@@ -26,6 +30,8 @@ export function Channel({ game, platform, onOpen, showPlatform }: Props) {
         )}
         <span className="channel__gloss" />
         <span className="channel__crown">
+          {/* Un juego rejugado sale en varios años: conviene decir cuál es cuál. */}
+          {veces > 1 && <span className="pill pill--repeat">{vez}.ª vez</span>}
           {game.favorite && <span className="pill pill--gold">★</span>}
           {complete && <span className="pill pill--gold">100%</span>}
           {showPlatform && platform && <span className="pill">{platform.short}</span>}

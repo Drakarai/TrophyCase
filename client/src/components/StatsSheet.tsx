@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { formatRating } from '../lib/format';
+import { expandirApariciones, formatRating } from '../lib/format';
 import type { Game, Platform } from '../lib/types';
 import { Sheet } from './Sheet';
 import { Stars } from './StarRating';
@@ -20,18 +20,23 @@ interface Props {
 export function StatsSheet({ games, platforms, onClose }: Props) {
   const [anio, setAnio] = useState<number | null>(null);
 
-  // Lo que estás jugando no cuenta como pasado: no tiene año ni nota aún.
-  const pasados = useMemo(() => games.filter((g) => g.status !== 'playing'), [games]);
+  // Ni lo pendiente ni lo que estás jugando cuenta como pasado: no tienen año
+  // ni nota todavía.
+  const pasados = useMemo(() => games.filter((g) => g.status === 'beaten'), [games]);
   const jugando = useMemo(() => games.filter((g) => g.status === 'playing').length, [games]);
 
+  // Un juego rejugado cuenta en cada año en que te lo pasaste, que es lo que
+  // uno espera al mirar el resumen de un año concreto.
+  const apariciones = useMemo(() => expandirApariciones(pasados), [pasados]);
+
   const anios = useMemo(
-    () => [...new Set(pasados.map((g) => g.year))].sort((a, b) => b - a),
-    [pasados],
+    () => [...new Set(apariciones.map((a) => a.year))].sort((a, b) => b - a),
+    [apariciones],
   );
 
   const seleccion = useMemo(
-    () => (anio === null ? pasados : pasados.filter((g) => g.year === anio)),
-    [pasados, anio],
+    () => (anio === null ? pasados : apariciones.filter((a) => a.year === anio).map((a) => a.game)),
+    [pasados, apariciones, anio],
   );
 
   const resumen = useMemo(() => calcular(seleccion), [seleccion]);
@@ -193,7 +198,10 @@ function calcular(juegos: Game[]) {
   const porAnio = new Map<number, number>();
   const porConsola = new Map<string, number>();
   for (const game of juegos) {
-    porAnio.set(game.year, (porAnio.get(game.year) ?? 0) + 1);
+    // Cada vez que te lo pasaste cuenta en su año.
+    for (const anio of [game.year, ...game.replays.map((r) => r.year)]) {
+      porAnio.set(anio, (porAnio.get(anio) ?? 0) + 1);
+    }
     porConsola.set(game.platform, (porConsola.get(game.platform) ?? 0) + 1);
   }
   const ordenadosPorNota = [...puntuados].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));

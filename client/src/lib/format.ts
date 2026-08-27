@@ -40,19 +40,72 @@ export function describeSources(sources: string[]): string {
 
 export type SortMode = 'title' | 'rating' | 'recent' | 'trophies';
 
-function sortGames(games: Game[], mode: SortMode): Game[] {
-  const sorted = [...games];
+/**
+ * Una vez que te pasaste un juego, en un año concreto.
+ *
+ * Un juego rejugado produce varias apariciones —una por año— sin que haya que
+ * duplicar el registro. La estantería se construye sobre esto, no sobre los
+ * juegos directamente.
+ */
+export interface Aparicion {
+  game: Game;
+  year: number;
+  /** 1 = la primera vez que te lo pasaste, 2 = la segunda… */
+  vez: number;
+  /** Cuántas veces te lo has pasado en total. */
+  veces: number;
+}
+
+/**
+ * Convierte cada juego pasado en una aparición por cada vez que lo terminaste.
+ *
+ * La numeración es cronológica, no el orden en que apuntaste las rejugadas: si
+ * añades a posteriori una partida anterior a la que ya había, esa pasa a ser la
+ * primera. Numerar por orden de apuntado enseñaba cosas como un «2.ª vez» en un
+ * año anterior al «1.ª vez».
+ */
+export function expandirApariciones(games: Game[]): Aparicion[] {
+  const apariciones: Aparicion[] = [];
+  for (const game of games) {
+    const partidas = [
+      { year: game.year, date: game.beatenAt },
+      ...game.replays.map((replay) => ({ year: replay.year, date: replay.date })),
+    ].sort(
+      (a, b) =>
+        a.year - b.year ||
+        // Sin fecha exacta, la que la tiene va antes dentro del mismo año.
+        String(a.date ?? '9999').localeCompare(String(b.date ?? '9999')),
+    );
+    const veces = partidas.length;
+    partidas.forEach((partida, i) => {
+      apariciones.push({ game, year: partida.year, vez: i + 1, veces });
+    });
+  }
+  return apariciones;
+}
+
+/** Identificador único de una aparición: un juego puede salir en varios años. */
+export const claveAparicion = (a: Aparicion) => `${a.game.id}-${a.vez}`;
+
+function ordenar(apariciones: Aparicion[], mode: SortMode): Aparicion[] {
+  const lista = [...apariciones];
   switch (mode) {
     case 'rating':
-      return sorted.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || a.sortKey.localeCompare(b.sortKey, 'es'));
+      return lista.sort(
+        (a, b) => (b.game.rating ?? -1) - (a.game.rating ?? -1) || a.game.sortKey.localeCompare(b.game.sortKey, 'es'),
+      );
     case 'recent':
-      return sorted.sort((a, b) => (b.beatenAt ?? b.createdAt).localeCompare(a.beatenAt ?? a.createdAt));
+      return lista.sort((a, b) =>
+        (b.game.beatenAt ?? b.game.createdAt).localeCompare(a.game.beatenAt ?? a.game.createdAt),
+      );
     case 'trophies':
-      return sorted.sort(
-        (a, b) => b.trophyStats.percent - a.trophyStats.percent || b.trophyStats.total - a.trophyStats.total,
+      return lista.sort(
+        (a, b) =>
+          b.game.trophyStats.percent - a.game.trophyStats.percent ||
+          b.game.trophyStats.total - a.game.trophyStats.total,
       );
     default:
-      return sorted.sort((a, b) => a.sortKey.localeCompare(b.sortKey, 'es'));
+      return lista.sort((a, b) => a.game.sortKey.localeCompare(b.game.sortKey, 'es'));
   }
 }
 
@@ -65,21 +118,22 @@ function byReleaseYear(platforms: Map<string, Platform>) {
 export interface YearSection {
   year: number;
   total: number;
-  groups: Array<{ slug: string; games: Game[] }>;
+  groups: Array<{ slug: string; apariciones: Aparicion[] }>;
 }
 
 /** Agrupa por año (el más reciente arriba) y, dentro de cada año, por consola. */
 export function groupByYearThenPlatform(
-  games: Game[],
+  apariciones: Aparicion[],
   platforms: Map<string, Platform>,
   sort: SortMode,
 ): YearSection[] {
-  const years = new Map<number, Map<string, Game[]>>();
-  for (const game of games) {
-    if (!years.has(game.year)) years.set(game.year, new Map());
-    const byPlatform = years.get(game.year)!;
-    if (!byPlatform.has(game.platform)) byPlatform.set(game.platform, []);
-    byPlatform.get(game.platform)!.push(game);
+  const years = new Map<number, Map<string, Aparicion[]>>();
+  for (const aparicion of apariciones) {
+    if (!years.has(aparicion.year)) years.set(aparicion.year, new Map());
+    const byPlatform = years.get(aparicion.year)!;
+    const slug = aparicion.game.platform;
+    if (!byPlatform.has(slug)) byPlatform.set(slug, []);
+    byPlatform.get(slug)!.push(aparicion);
   }
   const order = byReleaseYear(platforms);
   return [...years.entries()]
@@ -89,42 +143,43 @@ export function groupByYearThenPlatform(
       total: [...byPlatform.values()].reduce((sum, list) => sum + list.length, 0),
       groups: [...byPlatform.entries()]
         .sort((a, b) => order(a[0], b[0]))
-        .map(([slug, list]) => ({ slug, games: sortGames(list, sort) })),
+        .map(([slug, list]) => ({ slug, apariciones: ordenar(list, sort) })),
     }));
 }
 
 export interface PlatformSection {
   slug: string;
   total: number;
-  groups: Array<{ year: number; games: Game[] }>;
+  groups: Array<{ year: number; apariciones: Aparicion[] }>;
 }
 
 /** Al revés: consola primero, años dentro. */
 export function groupByPlatformThenYear(
-  games: Game[],
+  apariciones: Aparicion[],
   platforms: Map<string, Platform>,
   sort: SortMode,
 ): PlatformSection[] {
-  const bySlug = new Map<string, Game[]>();
-  for (const game of games) {
-    if (!bySlug.has(game.platform)) bySlug.set(game.platform, []);
-    bySlug.get(game.platform)!.push(game);
+  const bySlug = new Map<string, Aparicion[]>();
+  for (const aparicion of apariciones) {
+    const slug = aparicion.game.platform;
+    if (!bySlug.has(slug)) bySlug.set(slug, []);
+    bySlug.get(slug)!.push(aparicion);
   }
   const order = byReleaseYear(platforms);
   return [...bySlug.entries()]
     .sort((a, b) => order(a[0], b[0]))
     .map(([slug, list]) => {
-      const byYear = new Map<number, Game[]>();
-      for (const game of list) {
-        if (!byYear.has(game.year)) byYear.set(game.year, []);
-        byYear.get(game.year)!.push(game);
+      const byYear = new Map<number, Aparicion[]>();
+      for (const aparicion of list) {
+        if (!byYear.has(aparicion.year)) byYear.set(aparicion.year, []);
+        byYear.get(aparicion.year)!.push(aparicion);
       }
       return {
         slug,
         total: list.length,
         groups: [...byYear.entries()]
           .sort((a, b) => b[0] - a[0])
-          .map(([year, entries]) => ({ year, games: sortGames(entries, sort) })),
+          .map(([year, entradas]) => ({ year, apariciones: ordenar(entradas, sort) })),
       };
     });
 }

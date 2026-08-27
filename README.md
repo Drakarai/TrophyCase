@@ -24,12 +24,20 @@ esquina.
   y, dentro, en el apartado de su consola. Si el juego salió en varias, al
   añadirlo sale un menú con todas para que elijas en cuál te lo pasaste. También
   puedes darle la vuelta y ver la estantería agrupada por consola.
-- **«Ahora jugando».** Un juego puede darse de alta sin año ni nota, marcado
-  como *jugando*: sale en su propia sección arriba del todo, con la barra de
-  trofeos a la vista. Cuando lo terminas, un toque lo archiva en su año y ya le
-  pones nota y reseña. Junto al botón de **sincronizar trofeos**, que relee de
-  una vez el progreso de todos los juegos enganchados, es lo que hace que la app
-  tenga sentido abrirla a diario y no sólo el día que te pasas algo.
+- **El ciclo entero: pendiente → jugando → pasado.**
+  - **Pendientes** tiene su propio apartado, separado de la estantería, con el
+    número en la pestaña. Metes ahí lo que quieras jugar y, cuando lo empiezas,
+    un toque lo pasa a «Ahora jugando».
+  - **Ahora jugando** sale arriba de la estantería, con la barra de trofeos a la
+    vista. Al terminarlo, un toque lo archiva en su año y ya le pones nota y
+    reseña.
+
+  Junto al botón de **sincronizar trofeos**, que relee de una vez el progreso de
+  todos los juegos enganchados, es lo que hace que la app tenga sentido abrirla
+  a diario y no sólo el día que te pasas algo.
+- **Rejugadas.** Si te vuelves a pasar un juego, se apunta como otra vez más y
+  aparece en el año de cada partida, sin duplicar el registro. Las baldosas
+  indican de cuál se trata («2.ª vez»), numeradas por orden cronológico.
 - **Nota de 0 a 5 estrellas, con medias.** Pulsa la mitad izquierda de una
   estrella para media, la derecha para entera. Volver a pulsar la misma nota la
   quita.

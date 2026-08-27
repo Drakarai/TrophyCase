@@ -35,8 +35,18 @@ export interface Sources {
   igdbId: number | null;
 }
 
-/** `playing`: lo estás jugando. `beaten`: pasado, y ocupa su año en la estantería. */
-export type GameStatus = 'playing' | 'beaten';
+/**
+ * `pending`: quieres jugarlo, vive en su propio apartado.
+ * `playing`: lo estás jugando.
+ * `beaten`:  pasado, y ocupa su año en la estantería.
+ */
+export type GameStatus = 'pending' | 'playing' | 'beaten';
+
+/** Una vez que te volviste a pasar el juego, además de la primera. */
+export interface Replay {
+  year: number;
+  date: string | null;
+}
 
 export interface Game {
   id: string;
@@ -51,6 +61,7 @@ export interface Game {
   rating: number | null;
   favorite: boolean;
   beatenAt: string | null;
+  replays: Replay[];
   art: Art;
   sources: Sources;
   trophyStats: TrophyStats;

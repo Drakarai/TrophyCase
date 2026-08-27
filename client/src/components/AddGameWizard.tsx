@@ -41,7 +41,7 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
   const [showAllPlatforms, setShowAllPlatforms] = useState(false);
 
   // --- paso 3: tu ficha ---
-  const [status, setStatus] = useState<'beaten' | 'playing'>('beaten');
+  const [status, setStatus] = useState<'beaten' | 'playing' | 'pending'>('beaten');
   const [year, setYear] = useState(new Date().getFullYear());
   const [rating, setRating] = useState<number | null>(null);
   const [review, setReview] = useState('');
@@ -317,13 +317,26 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
                 >
                   🎮 Lo estoy jugando
                 </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={status === 'pending'}
+                  onClick={() => setStatus('pending')}
+                >
+                  📌 Lo tengo pendiente
+                </button>
               </div>
             </div>
 
             {status === 'playing' ? (
               <p className="muted">
-                Irá al apartado «Ahora jugando», arriba del todo. Cuando lo termines, un toque y te pregunto el año y
-                la nota. Mientras tanto puedes engancharle los trofeos y ver cómo avanzan.
+                Irá al apartado «Ahora jugando», arriba de la estantería. Cuando lo termines, un toque y te pregunto el
+                año y la nota. Mientras tanto puedes engancharle los trofeos y ver cómo avanzan.
+              </p>
+            ) : status === 'pending' ? (
+              <p className="muted">
+                Irá a «Pendientes», que es un apartado aparte de la estantería. Cuando lo empieces, un toque y pasa a
+                «Ahora jugando».
               </p>
             ) : (
               <>
