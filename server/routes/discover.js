@@ -17,12 +17,29 @@ discoverRouter.get('/platforms', (_req, res) => {
   res.json({ platforms: PLATFORMS, families: FAMILY_ORDER });
 });
 
-/** Buscador principal: SteamGridDB. */
+/** Cuántos resultados se enseñan con carátula. Cada uno cuesta una petición. */
+const SEARCH_LIMIT = 12;
+
+/**
+ * Buscador principal: SteamGridDB.
+ *
+ * El buscador de SteamGridDB no devuelve imágenes, así que se piden aparte las
+ * miniaturas: sin ellas hay que adivinar cuál de los seis "Resident Evil" de la
+ * lista es el que buscabas. Van en paralelo y cacheadas por juego, y si alguna
+ * falla ese resultado sale sin carátula en vez de tumbar la búsqueda entera.
+ */
 discoverRouter.get('/search', async (req, res, next) => {
   const term = String(req.query.q ?? '').trim();
   if (term.length < 2) return res.json({ results: [] });
   try {
-    res.json({ results: await sgdb.searchGames(term) });
+    const results = (await sgdb.searchGames(term)).slice(0, SEARCH_LIMIT);
+    const conCaratula = await Promise.all(
+      results.map(async (result) => ({
+        ...result,
+        thumb: await sgdb.getGridThumb(result.sgdbId).catch(() => null),
+      })),
+    );
+    res.json({ results: conCaratula });
   } catch (err) {
     next(err);
   }

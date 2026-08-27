@@ -74,6 +74,8 @@ export interface SearchResult {
   platformHints: string[];
   steamAppId: number | null;
   verified: boolean;
+  /** Miniatura de la carátula. `null` si el juego no tiene ninguna. */
+  thumb?: string | null;
 }
 
 export interface RaMatch {

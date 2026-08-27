@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { abrirPanel } from '../lib/sheetHistory';
 
 interface Props {
   title: ReactNode;
@@ -27,24 +28,14 @@ export function Sheet({ title, onClose, children, narrow, headExtra, bare }: Pro
     const overflowPrevio = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    // En Android, dentro de la app instalada, el gesto de volver cerraría la
-    // aplicación entera. Se mete una entrada de historial de mentira para que
-    // ese gesto cierre sólo este panel, que es lo que espera cualquiera.
-    window.history.pushState({ trophycaseSheet: true }, '');
-    let cerradoConElGesto = false;
-    const alVolver = () => {
-      cerradoConElGesto = true;
-      cerrar.current();
-    };
-    window.addEventListener('popstate', alVolver);
+    // Que el gesto de volver de Android cierre este panel en vez de salirse de
+    // la aplicación. La coordinación entre paneles vive en sheetHistory.
+    const cerrarPanel = abrirPanel(() => cerrar.current());
 
     return () => {
       document.removeEventListener('keydown', alPulsarTecla);
-      window.removeEventListener('popstate', alVolver);
       document.body.style.overflow = overflowPrevio;
-      // Si se cerró desde la propia app hay que retirar esa entrada; si se
-      // cerró con el gesto, el navegador ya la ha quitado.
-      if (!cerradoConElGesto) window.history.back();
+      cerrarPanel();
     };
   }, []);
 

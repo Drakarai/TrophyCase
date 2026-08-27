@@ -73,15 +73,33 @@ function parseText(value, max, label) {
 
 const ART_KEYS = ['grid', 'hero', 'logo', 'icon'];
 
+const parseUrl = (value) => (typeof value === 'string' && /^https?:\/\//.test(value) ? value : null);
+
+/** Juego de imágenes completo, con hueco para las cuatro. Para dar de alta. */
 function parseArt(value) {
   /** @type {Record<string, string|null>} */
   const art = { grid: null, hero: null, logo: null, icon: null };
   if (!value || typeof value !== 'object') return art;
-  for (const key of ART_KEYS) {
-    const url = value[key];
-    art[key] = typeof url === 'string' && /^https?:\/\//.test(url) ? url : null;
-  }
+  for (const key of ART_KEYS) art[key] = parseUrl(value[key]);
   return art;
+}
+
+/**
+ * Cambia SÓLO las imágenes que vengan en la petición.
+ *
+ * Esto no puede hacerse con parseArt: aquélla devuelve siempre las cuatro
+ * claves, rellenando con null las que falten, así que fusionarla borraba las
+ * otras tres cada vez que cambiabas una.
+ *
+ * @param {Record<string, string|null>} actual
+ * @param {unknown} incoming
+ */
+function mergeArt(actual, incoming) {
+  if (!incoming || typeof incoming !== 'object') return actual;
+  for (const key of ART_KEYS) {
+    if (key in incoming) actual[key] = parseUrl(incoming[key]);
+  }
+  return actual;
 }
 
 function parseSources(value) {
@@ -151,7 +169,7 @@ export function applyPatch(game, patch) {
   if ('rating' in patch) game.rating = parseRating(patch.rating);
   if ('favorite' in patch) game.favorite = Boolean(patch.favorite);
   if ('beatenAt' in patch) game.beatenAt = parseDate(patch.beatenAt);
-  if ('art' in patch) game.art = { ...game.art, ...parseArt(patch.art) };
+  if ('art' in patch) mergeArt(game.art, patch.art);
   if ('sources' in patch) {
     const next = parseSources({ ...game.sources, ...patch.sources });
     game.sources = next;

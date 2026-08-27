@@ -431,9 +431,13 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
 
 function SearchCard({ result, onPick }: { result: SearchResult; onPick: () => void }) {
   return (
-    <button type="button" className="result" onClick={onPick}>
+    <button type="button" className="result" onClick={onPick} title={result.name}>
       <div className="result__art">
-        <span style={{ fontSize: 26, opacity: 0.35 }}>🎮</span>
+        {result.thumb ? (
+          <img src={result.thumb} alt="" loading="lazy" />
+        ) : (
+          <span style={{ fontSize: 26, opacity: 0.35 }}>🎮</span>
+        )}
       </div>
       <div className="result__name">
         {result.name}

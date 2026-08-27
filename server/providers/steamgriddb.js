@@ -1,4 +1,4 @@
-import { fetchJson, ProviderError } from '../http.js';
+import { fetchJson, ProviderError, cached } from '../http.js';
 import { getCredentials } from '../config.js';
 import { platformsFromSgdbTypes } from '../platforms.js';
 
@@ -120,6 +120,24 @@ export async function getArt(sgdbId, type, page = 0) {
       style: img.style ?? null,
       author: img.author?.name ?? null,
     }));
+}
+
+const THUMB_TTL = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Miniatura de la carátula, para poder reconocer el juego en la lista de
+ * resultados. Se cachea por juego —y también cuando no tiene carátula, para no
+ * volver a preguntarlo— así que repetir una búsqueda sale gratis.
+ *
+ * @param {number} sgdbId
+ * @returns {Promise<string|null>}
+ */
+export async function getGridThumb(sgdbId) {
+  const entry = await cached(`sgdb:thumb:${sgdbId}`, THUMB_TTL, async () => {
+    const [first] = await getArt(sgdbId, 'grid');
+    return { thumb: first?.thumb ?? null };
+  });
+  return entry?.thumb ?? null;
 }
 
 /**
