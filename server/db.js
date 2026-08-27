@@ -1,5 +1,3 @@
-import { createClient } from '@libsql/client';
-
 /**
  * Base de datos. Es SQLite en los dos sitios:
  *
@@ -12,15 +10,36 @@ import { createClient } from '@libsql/client';
 
 let client = null;
 
-function resolveUrl() {
+function resolveConfig() {
   const url = process.env.TURSO_DATABASE_URL?.trim();
   if (url) return { url, authToken: process.env.TURSO_AUTH_TOKEN?.trim() || undefined };
   const dir = process.env.TROPHYCASE_DATA_DIR?.trim() || 'data';
   return { url: `file:${dir}/trophycase.db` };
 }
 
+/**
+ * El cliente se elige según a dónde apuntemos:
+ *
+ *  · fichero local -> el cliente completo, que carga el binario nativo de
+ *    SQLite (imprescindible para abrir un fichero del disco).
+ *  · Turso         -> el cliente «web», que habla por HTTP y no toca nada
+ *    nativo. En un entorno sin servidor eso importa: el binario nativo es lo
+ *    que se suele quedar fuera al empaquetar la función, y entonces la app no
+ *    arranca. Por HTTP no hay nada que empaquetar mal.
+ */
+async function createDbClient() {
+  const config = resolveConfig();
+  const { createClient } = config.url.startsWith('file:')
+    ? await import('@libsql/client')
+    : await import('@libsql/client/web');
+  return createClient(config);
+}
+
+/** Sólo válido después de `await init()`. */
 export function db() {
-  if (!client) client = createClient(resolveUrl());
+  if (!client) {
+    throw new Error('La base de datos todavía no está lista: hay que esperar a init().');
+  }
   return client;
 }
 
@@ -93,9 +112,13 @@ let ready = null;
  */
 export function init() {
   ready ??= (async () => {
-    for (const statement of SCHEMA) await db().execute(statement);
+    client = await createDbClient();
+    for (const statement of SCHEMA) await client.execute(statement);
   })().catch((err) => {
-    ready = null; // que un fallo puntual no deje la instancia inservible
+    // Que un fallo puntual (base de datos caída al arrancar) no deje la
+    // instancia inservible para siempre: el siguiente intento reintenta.
+    ready = null;
+    client = null;
     throw err;
   });
   return ready;

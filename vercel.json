@@ -5,7 +5,6 @@
   "framework": null,
   "rewrites": [
     {
-      "comment": "Todo lo que no sea la API ni un fichero estático lo resuelve la app en el navegador.",
       "source": "/((?!api/|assets/|icons/|manifest\\.webmanifest|sw\\.js|favicon\\.ico).*)",
       "destination": "/index.html"
     }
