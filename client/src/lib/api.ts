@@ -48,7 +48,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     payload = text ? JSON.parse(text) : null;
   } catch {
-    throw new ApiError('El servidor devolvió una respuesta ilegible.', res.status);
+    // Casi siempre es una página de error del alojamiento en vez de la API.
+    // Merece la pena decir qué llegó: si no, este mensaje no sirve de nada
+    // para averiguar qué pasó.
+    const parecePagina = /^\s*<(!doctype|html)/i.test(text);
+    throw new ApiError(
+      parecePagina
+        ? `El servidor devolvió una página web (HTTP ${res.status}) en vez de datos. Normalmente significa que la API no está respondiendo, o que las rutas /api no llegan a ella.`
+        : `El servidor devolvió una respuesta que no es JSON (HTTP ${res.status}): ${text.slice(0, 120)}`,
+      res.status,
+    );
   }
   if (!res.ok) {
     const message =

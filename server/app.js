@@ -21,7 +21,7 @@ export async function createApp() {
   app.disable('x-powered-by');
   // Detrás del proxy de Vercel, para que las cookies seguras funcionen.
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '25mb' }));
+  app.use(jsonBody({ limit: '25mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, database: describeDatabase() });
@@ -41,6 +41,47 @@ export async function createApp() {
   });
 
   return app;
+}
+
+/**
+ * Lectura del cuerpo JSON, tolerante con el entorno.
+ *
+ * En un servidor normal el cuerpo llega como un flujo y lo lee express.json().
+ * En Vercel, en cambio, la plataforma ya lo ha leído y lo deja en `req.body`
+ * antes de llamarnos: si express.json() intenta leer el flujo otra vez, se
+ * queda esperando datos que ya no van a llegar, la petición muere por tiempo y
+ * el navegador recibe una página de error en HTML en vez de JSON.
+ *
+ * Por eso, si el cuerpo ya viene puesto, no se vuelve a leer; y si viene en
+ * crudo (texto o binario) se convierte aquí.
+ */
+function jsonBody(options) {
+  const parse = express.json(options);
+  return (req, res, next) => {
+    if (req.body === undefined) {
+      // Si el flujo ya viene consumido y nadie dejó el cuerpo, no hay nada que
+      // leer: intentarlo deja la petición colgada hasta que muere por tiempo.
+      if (req.readable === false) {
+        req.body = {};
+        return next();
+      }
+      return parse(req, res, next);
+    }
+
+    if (typeof req.body === 'string' || Buffer.isBuffer(req.body)) {
+      const raw = req.body.toString('utf8');
+      if (!raw) {
+        req.body = {};
+        return next();
+      }
+      try {
+        req.body = JSON.parse(raw);
+      } catch {
+        return res.status(400).json({ error: 'El cuerpo de la petición no es JSON válido.' });
+      }
+    }
+    return next();
+  };
 }
 
 /** Traductor de errores: nada de volcar trazas al navegador. */
