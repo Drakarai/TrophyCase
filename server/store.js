@@ -31,6 +31,7 @@ function rowToGame(row) {
     sortKey: row.sort_key,
     year: Number(row.year),
     platform: row.platform,
+    status: row.status ?? 'beaten',
     availablePlatforms: parseJson(row.available_platforms, []),
     review: row.review ?? '',
     rating: row.rating === null || row.rating === undefined ? null : Number(row.rating),
@@ -63,7 +64,7 @@ function rowToTrophy(row) {
 }
 
 const gameColumns = [
-  'id', 'title', 'sort_key', 'year', 'platform', 'available_platforms', 'review',
+  'id', 'title', 'sort_key', 'year', 'platform', 'status', 'available_platforms', 'review',
   'rating', 'favorite', 'beaten_at', 'art', 'sources', 'created_at', 'updated_at',
 ];
 
@@ -73,6 +74,7 @@ const gameValues = (game) => [
   game.sortKey,
   game.year,
   game.platform,
+  game.status ?? 'beaten',
   JSON.stringify(game.availablePlatforms ?? []),
   game.review ?? '',
   game.rating ?? null,

@@ -86,10 +86,21 @@ export function App() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
+  const [sincronizando, setSincronizando] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [openGame, setOpenGame] = useState<GameDetail | null>(null);
 
   const platformMap = useMemo(() => new Map(platforms.map((p) => [p.slug, p])), [platforms]);
+
+  // Atajo del icono en Android: mantener pulsado → «Añadir un juego».
+  useEffect(() => {
+    if (!auth?.loggedIn) return;
+    const parametros = new URLSearchParams(window.location.search);
+    if (parametros.get('accion') !== 'anadir') return;
+    setOverlay('add');
+    // Se limpia la URL para que recargar no vuelva a abrirlo.
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [auth?.loggedIn]);
 
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
@@ -199,13 +210,21 @@ export function App() {
     });
   }, [games, query, platformFilter, yearFilter, onlyFavorites]);
 
+  // Lo que estás jugando va en su propia sección arriba: no tiene año todavía,
+  // así que no encaja en la estantería por años.
+  const jugando = useMemo(
+    () => visible.filter((game) => game.status === 'playing').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [visible],
+  );
+  const pasados = useMemo(() => visible.filter((game) => game.status !== 'playing'), [visible]);
+
   const yearSections = useMemo(
-    () => (grouping === 'year' ? groupByYearThenPlatform(visible, platformMap, sort) : []),
-    [grouping, visible, platformMap, sort],
+    () => (grouping === 'year' ? groupByYearThenPlatform(pasados, platformMap, sort) : []),
+    [grouping, pasados, platformMap, sort],
   );
   const platformSections = useMemo(
-    () => (grouping === 'platform' ? groupByPlatformThenYear(visible, platformMap, sort) : []),
-    [grouping, visible, platformMap, sort],
+    () => (grouping === 'platform' ? groupByPlatformThenYear(pasados, platformMap, sort) : []),
+    [grouping, pasados, platformMap, sort],
   );
 
   const usedPlatforms = useMemo(() => {
@@ -221,6 +240,29 @@ export function App() {
   // En móvil los filtros van plegados, así que el botón lleva la cuenta de
   // cuántos están puestos: si no, no se ve que la lista está recortada.
   const activeFilters = (yearFilter ? 1 : 0) + (platformFilter ? 1 : 0) + (onlyFavorites ? 1 : 0);
+
+  /** Relee de una vez el progreso de todos los juegos con trofeos enganchados. */
+  const sincronizarTodo = useCallback(async () => {
+    setSincronizando(true);
+    try {
+      const resultado = await api.syncAllTrophies();
+      await refresh();
+      if (resultado.nuevos > 0) {
+        const cabeza = resultado.juegos.slice(0, 3).map((j) => `${j.title} (+${j.nuevos})`).join(', ');
+        const resto = resultado.juegos.length > 3 ? ` y ${resultado.juegos.length - 3} más` : '';
+        notify(`${resultado.nuevos} trofeos nuevos: ${cabeza}${resto}.`, 'good');
+      } else if (resultado.revisados === 0) {
+        notify('Ningún juego tiene trofeos de Steam o RetroAchievements enganchados todavía.');
+      } else {
+        notify(`Al día: ${resultado.revisados} juegos revisados, nada nuevo.`, 'good');
+      }
+      for (const aviso of resultado.avisos) notify(aviso, 'bad');
+    } catch (err) {
+      notify((err as ApiError).message, 'bad');
+    } finally {
+      setSincronizando(false);
+    }
+  }, [notify, refresh]);
 
   const toggleSection = (key: string) =>
     setCollapsed((current) => {
@@ -374,6 +416,18 @@ export function App() {
                 ★ Favoritos
               </button>
 
+              {(providers.steamProgress || providers.retroachievements) && (
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={sincronizando || offline}
+                  onClick={() => void sincronizarTodo()}
+                  title="Releer el progreso de todos los juegos con trofeos"
+                >
+                  {sincronizando ? <span className="spinner" /> : '🔄'} Sincronizar trofeos
+                </button>
+              )}
+
               {usedPlatforms.length > 1 && (
                 <div className="chips">
                   {usedPlatforms.map((platform) => (
@@ -422,6 +476,32 @@ export function App() {
             <h2>Nada coincide con eso</h2>
             <p>Prueba a quitar algún filtro.</p>
           </div>
+        )}
+
+        {jugando.length > 0 && (
+          <section className="year playing">
+            <div className="year__head" style={{ cursor: 'default' }}>
+              <span className="year__plate year__plate--playing">
+                <span className="playing__pulse" />
+                Ahora jugando
+                <small>
+                  {jugando.length} {jugando.length === 1 ? 'juego' : 'juegos'}
+                </small>
+              </span>
+              <span className="year__rule" />
+            </div>
+            <div className="channels">
+              {jugando.map((game) => (
+                <Channel
+                  key={game.id}
+                  game={game}
+                  platform={platformMap.get(game.platform)}
+                  onOpen={openDetail}
+                  showPlatform
+                />
+              ))}
+            </div>
+          </section>
         )}
 
         {grouping === 'year' &&

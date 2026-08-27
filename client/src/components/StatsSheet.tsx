@@ -1,126 +1,210 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { formatRating } from '../lib/format';
 import type { Game, Platform } from '../lib/types';
 import { Sheet } from './Sheet';
+import { Stars } from './StarRating';
 
-/** Cuatro números y dos gráficas de barras: lo justo para ver de un vistazo el año. */
-export function StatsSheet({
-  games,
-  platforms,
-  onClose,
-}: {
+interface Props {
   games: Game[];
   platforms: Map<string, Platform>;
   onClose: () => void;
-}) {
-  const stats = useMemo(() => {
-    const rated = games.filter((g) => g.rating !== null);
-    const average = rated.length ? rated.reduce((sum, g) => sum + (g.rating ?? 0), 0) / rated.length : null;
+}
 
-    const perYear = new Map<number, number>();
-    const perPlatform = new Map<string, number>();
-    for (const game of games) {
-      perYear.set(game.year, (perYear.get(game.year) ?? 0) + 1);
-      perPlatform.set(game.platform, (perPlatform.get(game.platform) ?? 0) + 1);
-    }
+/**
+ * Dos vistas sobre los mismos datos:
+ *
+ *  · «Todo»  — el balance general de la estantería.
+ *  · un año  — el resumen de ese año, pensado para mirarlo de un tirón (y para
+ *              hacerle una captura, que es lo que uno acaba haciendo).
+ */
+export function StatsSheet({ games, platforms, onClose }: Props) {
+  const [anio, setAnio] = useState<number | null>(null);
 
-    return {
-      total: games.length,
-      average,
-      trophies: games.reduce((sum, g) => sum + g.trophyStats.unlocked, 0),
-      completed: games.filter((g) => g.trophyStats.total > 0 && g.trophyStats.unlocked === g.trophyStats.total).length,
-      years: [...perYear.entries()].sort((a, b) => b[0] - a[0]),
-      platforms: [...perPlatform.entries()].sort((a, b) => b[1] - a[1]),
-      best: [...games].filter((g) => g.rating !== null).sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)).slice(0, 5),
-    };
-  }, [games]);
+  // Lo que estás jugando no cuenta como pasado: no tiene año ni nota aún.
+  const pasados = useMemo(() => games.filter((g) => g.status !== 'playing'), [games]);
+  const jugando = useMemo(() => games.filter((g) => g.status === 'playing').length, [games]);
 
-  const maxYear = Math.max(1, ...stats.years.map(([, count]) => count));
-  const maxPlatform = Math.max(1, ...stats.platforms.map(([, count]) => count));
+  const anios = useMemo(
+    () => [...new Set(pasados.map((g) => g.year))].sort((a, b) => b - a),
+    [pasados],
+  );
+
+  const seleccion = useMemo(
+    () => (anio === null ? pasados : pasados.filter((g) => g.year === anio)),
+    [pasados, anio],
+  );
+
+  const resumen = useMemo(() => calcular(seleccion), [seleccion]);
 
   return (
-    <Sheet title="Tus números" onClose={onClose} narrow>
+    <Sheet title={anio === null ? 'Tus números' : `Resumen de ${anio}`} onClose={onClose} narrow>
       <div className="sheet__body">
-        <div className="stat-grid">
-          <div className="stat">
-            <div className="stat__value">{stats.total}</div>
-            <div className="stat__label">Juegos pasados</div>
-          </div>
-          <div className="stat">
-            <div className="stat__value">{stats.average === null ? '—' : formatRating(Math.round(stats.average * 2) / 2)}</div>
-            <div className="stat__label">Nota media</div>
-          </div>
-          <div className="stat">
-            <div className="stat__value">{stats.trophies}</div>
-            <div className="stat__label">Trofeos logrados</div>
-          </div>
-          <div className="stat">
-            <div className="stat__value">{stats.completed}</div>
-            <div className="stat__label">Al 100%</div>
-          </div>
-        </div>
-
-        <div className="card" style={{ marginBottom: 14 }}>
-          <div className="card__title">Por año</div>
-          <div className="bars">
-            {stats.years.map(([year, count]) => (
-              <div className="bar" key={year}>
-                <span>{year}</span>
-                <span className="bar__track">
-                  <span
-                    className="bar__fill"
-                    style={{ width: `${(count / maxYear) * 100}%`, background: 'linear-gradient(90deg, var(--accent), var(--accent-deep))' }}
-                  />
-                </span>
-                <span className="bar__count">{count}</span>
-              </div>
+        {anios.length > 0 && (
+          <div className="chips" style={{ marginBottom: 18 }}>
+            <button type="button" className="chip" aria-pressed={anio === null} onClick={() => setAnio(null)}>
+              Todo
+            </button>
+            {anios.map((y) => (
+              <button key={y} type="button" className="chip" aria-pressed={anio === y} onClick={() => setAnio(y)}>
+                {y}
+              </button>
             ))}
-            {stats.years.length === 0 && <p className="muted">Todavía no hay nada.</p>}
           </div>
-        </div>
+        )}
 
-        <div className="card" style={{ marginBottom: 14 }}>
-          <div className="card__title">Por consola</div>
-          <div className="bars">
-            {stats.platforms.map(([slug, count]) => {
-              const info = platforms.get(slug);
-              return (
-                <div className="bar" key={slug}>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {info?.name ?? slug}
-                  </span>
-                  <span className="bar__track">
-                    <span
-                      className="bar__fill"
-                      style={{ width: `${(count / maxPlatform) * 100}%`, background: info?.accent ?? 'var(--accent)' }}
-                    />
-                  </span>
-                  <span className="bar__count">{count}</span>
-                </div>
-              );
-            })}
-            {stats.platforms.length === 0 && <p className="muted">Todavía no hay nada.</p>}
-          </div>
-        </div>
+        {seleccion.length === 0 && <p className="muted">Todavía no hay nada aquí.</p>}
 
-        {stats.best.length > 0 && (
-          <div className="card">
-            <div className="card__title">Tus mejores notas</div>
-            <div className="bars">
-              {stats.best.map((game) => (
-                <div className="bar" key={game.id} style={{ gridTemplateColumns: '1fr auto' }}>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {game.title}
-                  </span>
-                  <span className="bar__count">
-                    {formatRating(game.rating)} ★ · {game.year}
-                  </span>
+        {seleccion.length > 0 && (
+          <>
+            {/* El mosaico es lo que da la sensación de «mira todo lo que jugué». */}
+            {anio !== null && (
+              <div className="mosaico">
+                {seleccion.map((game) =>
+                  game.art.grid ? (
+                    <img key={game.id} src={game.art.grid} alt={game.title} title={game.title} loading="lazy" />
+                  ) : (
+                    <span key={game.id} className="mosaico__hueco" title={game.title}>
+                      {game.title}
+                    </span>
+                  ),
+                )}
+              </div>
+            )}
+
+            <div className="stat-grid">
+              <div className="stat">
+                <div className="stat__value">{resumen.total}</div>
+                <div className="stat__label">{anio === null ? 'Juegos pasados' : `Pasados en ${anio}`}</div>
+              </div>
+              <div className="stat">
+                <div className="stat__value">
+                  {/* Con un decimal, no redondeado a media estrella: una media de
+                      4,83 enseñada como "5" da a entender lo que no es. */}
+                  {resumen.media === null
+                    ? '—'
+                    : resumen.media.toLocaleString('es-ES', { maximumFractionDigits: 1 })}
                 </div>
-              ))}
+                <div className="stat__label">Nota media</div>
+              </div>
+              <div className="stat">
+                <div className="stat__value">{resumen.trofeos}</div>
+                <div className="stat__label">Trofeos logrados</div>
+              </div>
+              <div className="stat">
+                <div className="stat__value">{anio === null ? jugando : resumen.completados}</div>
+                <div className="stat__label">{anio === null ? 'Jugando ahora' : 'Al 100%'}</div>
+              </div>
             </div>
-          </div>
+
+            {resumen.mejor && (
+              <div className="destacado">
+                {resumen.mejor.art.grid && <img src={resumen.mejor.art.grid} alt="" />}
+                <div>
+                  <div className="destacado__etiqueta">
+                    {anio === null ? 'Lo mejor que has jugado' : `Lo mejor de ${anio}`}
+                  </div>
+                  <div className="destacado__titulo">{resumen.mejor.title}</div>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <Stars value={resumen.mejor.rating} size={17} />
+                    <span className="muted">{resumen.mejor.platformName}</span>
+                  </div>
+                  {resumen.mejor.review && <p className="destacado__resena">«{resumen.mejor.review}»</p>}
+                </div>
+              </div>
+            )}
+
+            {anio === null && (
+              <div className="card" style={{ marginBottom: 14 }}>
+                <div className="card__title">Por año</div>
+                <Barras
+                  filas={resumen.porAnio.map(([y, n]) => ({ clave: String(y), etiqueta: String(y), valor: n }))}
+                />
+              </div>
+            )}
+
+            <div className="card" style={{ marginBottom: 14 }}>
+              <div className="card__title">Por consola</div>
+              <Barras
+                filas={resumen.porConsola.map(([slug, n]) => ({
+                  clave: slug,
+                  etiqueta: platforms.get(slug)?.name ?? slug,
+                  valor: n,
+                  color: platforms.get(slug)?.accent,
+                }))}
+              />
+            </div>
+
+            {resumen.mejores.length > 1 && (
+              <div className="card">
+                <div className="card__title">Tus mejores notas</div>
+                <div className="bars">
+                  {resumen.mejores.map((game) => (
+                    <div className="bar" key={game.id} style={{ gridTemplateColumns: '1fr auto' }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {game.title}
+                      </span>
+                      <span className="bar__count">
+                        {formatRating(game.rating)} ★{anio === null ? ` · ${game.year}` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {anio !== null && (
+              <p className="muted" style={{ marginTop: 16, textAlign: 'center' }}>
+                Hazle una captura si quieres enseñarlo.
+              </p>
+            )}
+          </>
         )}
       </div>
     </Sheet>
   );
+}
+
+function Barras({ filas }: { filas: Array<{ clave: string; etiqueta: string; valor: number; color?: string }> }) {
+  const maximo = Math.max(1, ...filas.map((f) => f.valor));
+  if (filas.length === 0) return <p className="muted">Nada que contar.</p>;
+  return (
+    <div className="bars">
+      {filas.map((fila) => (
+        <div className="bar" key={fila.clave}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fila.etiqueta}</span>
+          <span className="bar__track">
+            <span
+              className="bar__fill"
+              style={{
+                width: `${(fila.valor / maximo) * 100}%`,
+                background: fila.color ?? 'linear-gradient(90deg, var(--accent), var(--accent-deep))',
+              }}
+            />
+          </span>
+          <span className="bar__count">{fila.valor}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function calcular(juegos: Game[]) {
+  const puntuados = juegos.filter((g) => g.rating !== null);
+  const porAnio = new Map<number, number>();
+  const porConsola = new Map<string, number>();
+  for (const game of juegos) {
+    porAnio.set(game.year, (porAnio.get(game.year) ?? 0) + 1);
+    porConsola.set(game.platform, (porConsola.get(game.platform) ?? 0) + 1);
+  }
+  const ordenadosPorNota = [...puntuados].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+  return {
+    total: juegos.length,
+    media: puntuados.length ? puntuados.reduce((s, g) => s + (g.rating ?? 0), 0) / puntuados.length : null,
+    trofeos: juegos.reduce((s, g) => s + g.trophyStats.unlocked, 0),
+    completados: juegos.filter((g) => g.trophyStats.total > 0 && g.trophyStats.unlocked === g.trophyStats.total).length,
+    porAnio: [...porAnio.entries()].sort((a, b) => b[0] - a[0]),
+    porConsola: [...porConsola.entries()].sort((a, b) => b[1] - a[1]),
+    mejor: ordenadosPorNota[0] ?? null,
+    mejores: ordenadosPorNota.slice(0, 5),
+  };
 }

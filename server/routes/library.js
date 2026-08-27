@@ -186,43 +186,116 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
   }
 });
 
+/**
+ * Sincroniza el progreso de TODOS los juegos que tengan trofeos enganchados.
+ *
+ * Es lo que convierte los trofeos en algo del día a día: abres la app, le das
+ * una vez, y ves moverse las barras. Los que estás jugando van primero, porque
+ * son los que de verdad cambian; el resto se sincroniza si queda margen.
+ *
+ * Va de cuatro en cuatro y con un tope de juegos por llamada, para no agotar el
+ * tiempo que da el alojamiento ni castigar a los servicios externos.
+ */
+const SYNC_MAX_JUEGOS = 24;
+const SYNC_EN_PARALELO = 4;
+
+libraryRouter.post('/games/trophies/sync-all', async (_req, res, next) => {
+  try {
+    const todos = (await store.listGames()).map(hydrateGame);
+    const candidatos = todos
+      .filter((game) => game.trophies.some((t) => t.source === 'steam' || t.source === 'retroachievements'))
+      // Primero lo que estás jugando; dentro de cada grupo, lo más reciente.
+      .sort((a, b) => {
+        if (a.status !== b.status) return a.status === 'playing' ? -1 : 1;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      })
+      .slice(0, SYNC_MAX_JUEGOS);
+
+    let nuevos = 0;
+    const cambiados = [];
+    const avisos = [];
+
+    for (let i = 0; i < candidatos.length; i += SYNC_EN_PARALELO) {
+      const tanda = candidatos.slice(i, i + SYNC_EN_PARALELO);
+      const resultados = await Promise.all(
+        tanda.map(async (game) => {
+          try {
+            return { game, ...(await sincronizarProgreso(game)) };
+          } catch (err) {
+            // Que un juego falle no puede tumbar la sincronización entera.
+            avisos.push(`${game.title}: ${err.message}`);
+            return null;
+          }
+        }),
+      );
+      for (const resultado of resultados) {
+        if (!resultado || resultado.changed === 0) continue;
+        nuevos += resultado.changed;
+        cambiados.push({ id: resultado.game.id, title: resultado.game.title, nuevos: resultado.changed });
+      }
+    }
+
+    res.json({
+      revisados: candidatos.length,
+      omitidos: todos.length - candidatos.length,
+      nuevos,
+      juegos: cambiados,
+      // Sólo interesan unos pocos avisos: la lista entera no la va a leer nadie.
+      avisos: avisos.slice(0, 3),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Relee el progreso de un juego y marca lo que falte.
+ * @param {any} game
+ * @returns {Promise<{changed: number}>}
+ */
+async function sincronizarProgreso(game) {
+  /** @type {Array<[string, Map<string, any>]>} */
+  const porOrigen = [];
+  if (game.sources.steamAppId && game.trophies.some((t) => t.source === 'steam')) {
+    const progreso = await steam.getPlayerProgress(game.sources.steamAppId);
+    porOrigen.push([
+      'steam',
+      new Map([...progreso].map(([id, at]) => [id, at ? new Date(at * 1000).toISOString() : null])),
+    ]);
+  }
+  if (game.sources.retroAchievementsId && game.trophies.some((t) => t.source === 'retroachievements')) {
+    porOrigen.push(['retroachievements', await ra.getPlayerProgress(game.sources.retroAchievementsId)]);
+  }
+  if (porOrigen.length === 0) {
+    throw new ValidationError('Este juego no tiene logros importados de Steam ni de RetroAchievements.');
+  }
+
+  let changed = 0;
+  await store.updateGame(game.id, (g) => {
+    hydrateGame(g);
+    for (const [origen, progreso] of porOrigen) {
+      for (const trofeo of g.trophies) {
+        if (trofeo.source !== origen || !trofeo.externalId) continue;
+        if (progreso.has(trofeo.externalId) && !trofeo.unlocked) {
+          trofeo.unlocked = true;
+          trofeo.unlockedAt = progreso.get(trofeo.externalId) ?? null;
+          changed += 1;
+        }
+      }
+    }
+  });
+  return { changed };
+}
+
 /** Vuelve a leer tu progreso sin re-descargar el catálogo entero. */
 libraryRouter.post('/games/:id/trophies/sync', async (req, res, next) => {
   try {
     const game = await store.getGame(req.params.id);
     if (!game) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     hydrateGame(game);
-
-    /** @type {Array<[string, Map<string, any>]>} */
-    const progressBySource = [];
-    if (game.sources.steamAppId && game.trophies.some((t) => t.source === 'steam')) {
-      const progress = await steam.getPlayerProgress(game.sources.steamAppId);
-      progressBySource.push([
-        'steam',
-        new Map([...progress].map(([id, at]) => [id, at ? new Date(at * 1000).toISOString() : null])),
-      ]);
-    }
-    if (game.sources.retroAchievementsId && game.trophies.some((t) => t.source === 'retroachievements')) {
-      progressBySource.push(['retroachievements', await ra.getPlayerProgress(game.sources.retroAchievementsId)]);
-    }
-    if (progressBySource.length === 0) {
-      throw new ValidationError('Este juego no tiene logros importados de Steam ni de RetroAchievements.');
-    }
-
-    let changed = 0;
-    const updated = await store.updateGame(req.params.id, (g) => {
-      hydrateGame(g);
-      for (const [source, progress] of progressBySource) {
-        for (const trophy of g.trophies) {
-          if (trophy.source !== source || !trophy.externalId) continue;
-          if (progress.has(trophy.externalId) && !trophy.unlocked) {
-            trophy.unlocked = true;
-            trophy.unlockedAt = progress.get(trophy.externalId) ?? null;
-            changed += 1;
-          }
-        }
-      }
-    });
+    const { changed } = await sincronizarProgreso(game);
+    const updated = await store.getGame(req.params.id);
+    hydrateGame(updated);
     res.json({ game: { ...summarise(updated), trophies: updated.trophies }, changed });
   } catch (err) {
     next(err);

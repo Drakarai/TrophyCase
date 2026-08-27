@@ -24,6 +24,12 @@ esquina.
   y, dentro, en el apartado de su consola. Si el juego salió en varias, al
   añadirlo sale un menú con todas para que elijas en cuál te lo pasaste. También
   puedes darle la vuelta y ver la estantería agrupada por consola.
+- **«Ahora jugando».** Un juego puede darse de alta sin año ni nota, marcado
+  como *jugando*: sale en su propia sección arriba del todo, con la barra de
+  trofeos a la vista. Cuando lo terminas, un toque lo archiva en su año y ya le
+  pones nota y reseña. Junto al botón de **sincronizar trofeos**, que relee de
+  una vez el progreso de todos los juegos enganchados, es lo que hace que la app
+  tenga sentido abrirla a diario y no sólo el día que te pasas algo.
 - **Nota de 0 a 5 estrellas, con medias.** Pulsa la mitad izquierda de una
   estrella para media, la derecha para entera. Volver a pulsar la misma nota la
   quita.
@@ -37,7 +43,9 @@ esquina.
   - **A mano** — para juegos que no están en ninguno de los dos.
 
   La lista es de marcar y desmarcar: pinchas un trofeo y cambia de estado.
-- **Estadísticas**: juegos por año, por consola, nota media y trofeos logrados.
+- **Estadísticas y resumen del año.** El balance general, y eligiendo un año
+  concreto, su resumen: mosaico con las carátulas de todo lo que te pasaste,
+  cuántos, nota media, el mejor con su reseña y el reparto por consola.
 - **Sin conexión**: en el móvil puedes mirar tu estantería aunque no tengas
   cobertura. Para añadir o cambiar cosas sí hace falta red.
 - **Copia de seguridad**: exportar e importar toda la biblioteca en un JSON.

@@ -10,6 +10,7 @@ import type {
   SearchResult,
   AuthState,
   SettingsView,
+  SyncAllResult,
   TrophySource,
 } from './types';
 
@@ -97,6 +98,7 @@ export const api = {
       method: 'POST',
       body: json(body),
     }),
+  syncAllTrophies: () => request<SyncAllResult>('/games/trophies/sync-all', { method: 'POST' }),
   syncTrophies: (id: string) =>
     request<{ game: GameDetail; changed: number }>(`/games/${id}/trophies/sync`, { method: 'POST' }),
   setTrophy: (id: string, trophyId: string, patch: Record<string, unknown>) =>

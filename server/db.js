@@ -48,7 +48,7 @@ export function describeDatabase() {
   return process.env.TURSO_DATABASE_URL ? 'turso' : 'sqlite-local';
 }
 
-const SCHEMA = [
+const TABLAS = [
   `CREATE TABLE IF NOT EXISTS users (
      id            TEXT PRIMARY KEY,
      password_hash TEXT NOT NULL,
@@ -65,6 +65,7 @@ const SCHEMA = [
      sort_key            TEXT NOT NULL,
      year                INTEGER NOT NULL,
      platform            TEXT NOT NULL,
+     status              TEXT NOT NULL DEFAULT 'beaten',
      available_platforms TEXT NOT NULL DEFAULT '[]',
      review              TEXT NOT NULL DEFAULT '',
      rating              REAL,
@@ -96,11 +97,34 @@ const SCHEMA = [
      value      TEXT NOT NULL,
      expires_at INTEGER NOT NULL
    )`,
+];
+
+const INDICES = [
   `CREATE INDEX IF NOT EXISTS idx_games_year ON games(year)`,
   `CREATE INDEX IF NOT EXISTS idx_games_platform ON games(platform)`,
+  `CREATE INDEX IF NOT EXISTS idx_games_status ON games(status)`,
   `CREATE INDEX IF NOT EXISTS idx_trophies_game ON trophies(game_id, sort_order)`,
   `CREATE INDEX IF NOT EXISTS idx_cache_expiry ON cache(expires_at)`,
 ];
+
+/**
+ * Columnas añadidas después de la primera versión. `CREATE TABLE IF NOT EXISTS`
+ * no toca una tabla que ya existe, así que hay que añadirlas a mano — y sólo si
+ * faltan, porque repetir un ALTER da error.
+ */
+const COLUMNAS_NUEVAS = [
+  { tabla: 'games', columna: 'status', definicion: "TEXT NOT NULL DEFAULT 'beaten'" },
+];
+
+async function migrar() {
+  for (const { tabla, columna, definicion } of COLUMNAS_NUEVAS) {
+    const info = await db().execute(`PRAGMA table_info(${tabla})`);
+    const existe = info.rows.some((fila) => String(fila.name) === columna);
+    if (existe) continue;
+    await db().execute(`ALTER TABLE ${tabla} ADD COLUMN ${columna} ${definicion}`);
+    console.log(`[bd] añadida la columna ${tabla}.${columna}`);
+  }
+}
 
 /** @type {Promise<void>|null} */
 let ready = null;
@@ -113,7 +137,10 @@ let ready = null;
 export function init() {
   ready ??= (async () => {
     client = await createDbClient();
-    for (const statement of SCHEMA) await client.execute(statement);
+    for (const sentencia of TABLAS) await client.execute(sentencia);
+    // Antes de los índices: alguno apunta a una columna añadida a posteriori.
+    await migrar();
+    for (const sentencia of INDICES) await client.execute(sentencia);
   })().catch((err) => {
     // Que un fallo puntual (base de datos caída al arrancar) no deje la
     // instancia inservible para siempre: el siguiente intento reintenta.

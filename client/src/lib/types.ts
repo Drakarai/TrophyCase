@@ -35,11 +35,15 @@ export interface Sources {
   igdbId: number | null;
 }
 
+/** `playing`: lo estás jugando. `beaten`: pasado, y ocupa su año en la estantería. */
+export type GameStatus = 'playing' | 'beaten';
+
 export interface Game {
   id: string;
   title: string;
   sortKey: string;
   year: number;
+  status: GameStatus;
   platform: string;
   platformName: string;
   availablePlatforms: string[];
@@ -100,6 +104,14 @@ export interface CandidateDetail {
     candidates: PlatformCandidate[];
     notes: string[];
   };
+}
+
+export interface SyncAllResult {
+  revisados: number;
+  omitidos: number;
+  nuevos: number;
+  juegos: Array<{ id: string; title: string; nuevos: number }>;
+  avisos: string[];
 }
 
 export interface AuthState {

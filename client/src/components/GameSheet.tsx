@@ -67,7 +67,11 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
               <h1 className="hero__title">{game.title}</h1>
             )}
             <div className="row" style={{ marginTop: 10 }}>
-              <span className="pill pill--accent">{game.year}</span>
+              {game.status === 'playing' ? (
+                <span className="pill pill--playing">🎮 Jugando</span>
+              ) : (
+                <span className="pill pill--accent">{game.year}</span>
+              )}
               <span className="pill" style={{ background: platform?.accent ?? undefined }}>
                 {game.platformName}
               </span>
@@ -85,6 +89,29 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
       <div className="detail">
         {/* --- columna izquierda: tu ficha --- */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {game.status === 'playing' && (
+            <div className="card card--destacada">
+              <div className="card__title">Lo estás jugando</div>
+              <p className="muted" style={{ marginBottom: 12 }}>
+                Cuando lo termines, dale aquí: se archiva en su año y podrás ponerle nota y reseña.
+              </p>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  const hoy = new Date();
+                  void patch({
+                    status: 'beaten',
+                    year: hoy.getFullYear(),
+                    beatenAt: hoy.toISOString().slice(0, 10),
+                  });
+                }}
+              >
+                🏆 Ya me lo he pasado
+              </button>
+            </div>
+          )}
+
           <div className="card">
             <div className="card__title">Tu nota</div>
             <StarInput value={game.rating} onChange={(value) => void patch({ rating: value })} />
@@ -224,6 +251,15 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
           </div>
 
           <div className="row row--end">
+            {game.status === 'beaten' && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => void patch({ status: 'playing' })}
+              >
+                Volver a «jugando»
+              </button>
+            )}
             <button
               type="button"
               className="btn btn--danger btn--sm"

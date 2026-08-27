@@ -41,6 +41,7 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
   const [showAllPlatforms, setShowAllPlatforms] = useState(false);
 
   // --- paso 3: tu ficha ---
+  const [status, setStatus] = useState<'beaten' | 'playing'>('beaten');
   const [year, setYear] = useState(new Date().getFullYear());
   const [rating, setRating] = useState<number | null>(null);
   const [review, setReview] = useState('');
@@ -115,7 +116,10 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
     try {
       const game = await api.createGame({
         title: candidate.game.name,
+        // Un juego a medias no tiene todavía año en que lo pasaste; se guarda el
+        // actual como marcador y se pregunta de verdad al darlo por terminado.
         year,
+        status,
         platform,
         availablePlatforms: candidate.platforms.candidates.map((c) => c.slug),
         rating,
@@ -295,64 +299,95 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
         {step === 'ficha' && candidate && (
           <>
             <div className="setting">
-              <label className="setting__label" htmlFor="wizard-year">
-                ¿En qué año te lo pasaste?
-              </label>
-              <input
-                id="wizard-year"
-                type="number"
-                min={1970}
-                max={2100}
-                value={year}
-                onChange={(event) => setYear(Number(event.target.value))}
-              />
-            </div>
-
-            <div className="setting">
-              <span className="setting__label">Nota</span>
-              <p className="setting__help">De 0 a 5 estrellas. Media estrella pulsando en la mitad izquierda.</p>
-              <StarInput value={rating} onChange={setRating} />
-            </div>
-
-            <div className="setting">
-              <label className="setting__label" htmlFor="wizard-review">
-                Tu opinión <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>(opcional)</span>
-              </label>
-              <textarea
-                id="wizard-review"
-                className="review"
-                value={review}
-                onChange={(event) => setReview(event.target.value)}
-                placeholder="Qué te pareció, lo que más te gustó, lo que menos…"
-              />
-            </div>
-
-            <div className="row row--wrap">
-              <div className="setting" style={{ flex: 1, minWidth: 180, marginBottom: 0 }}>
-                <label className="setting__label" htmlFor="wizard-date">
-                  Fecha exacta <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>(opcional)</span>
-                </label>
-                <input
-                  id="wizard-date"
-                  type="date"
-                  value={beatenAt}
-                  onChange={(event) => {
-                    setBeatenAt(event.target.value);
-                    const parsed = Number(event.target.value.slice(0, 4));
-                    if (parsed >= 1970 && parsed <= 2100) setYear(parsed);
-                  }}
-                />
+              <span className="setting__label">¿En qué punto estás?</span>
+              <div className="chips" style={{ marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={status === 'beaten'}
+                  onClick={() => setStatus('beaten')}
+                >
+                  🏆 Ya me lo pasé
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={status === 'playing'}
+                  onClick={() => setStatus('playing')}
+                >
+                  🎮 Lo estoy jugando
+                </button>
               </div>
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={favorite}
-                style={{ alignSelf: 'flex-end', padding: '9px 16px' }}
-                onClick={() => setFavorite((v) => !v)}
-              >
-                ★ Favorito
-              </button>
             </div>
+
+            {status === 'playing' ? (
+              <p className="muted">
+                Irá al apartado «Ahora jugando», arriba del todo. Cuando lo termines, un toque y te pregunto el año y
+                la nota. Mientras tanto puedes engancharle los trofeos y ver cómo avanzan.
+              </p>
+            ) : (
+              <>
+                <div className="setting">
+                  <label className="setting__label" htmlFor="wizard-year">
+                    ¿En qué año te lo pasaste?
+                  </label>
+                  <input
+                    id="wizard-year"
+                    type="number"
+                    min={1970}
+                    max={2100}
+                    value={year}
+                    onChange={(event) => setYear(Number(event.target.value))}
+                  />
+                </div>
+
+                <div className="setting">
+                  <span className="setting__label">Nota</span>
+                  <p className="setting__help">De 0 a 5 estrellas. Media estrella pulsando en la mitad izquierda.</p>
+                  <StarInput value={rating} onChange={setRating} />
+                </div>
+
+                <div className="setting">
+                  <label className="setting__label" htmlFor="wizard-review">
+                    Tu opinión <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>(opcional)</span>
+                  </label>
+                  <textarea
+                    id="wizard-review"
+                    className="review"
+                    value={review}
+                    onChange={(event) => setReview(event.target.value)}
+                    placeholder="Qué te pareció, lo que más te gustó, lo que menos…"
+                  />
+                </div>
+
+                <div className="row row--wrap">
+                  <div className="setting" style={{ flex: 1, minWidth: 180, marginBottom: 0 }}>
+                    <label className="setting__label" htmlFor="wizard-date">
+                      Fecha exacta <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>(opcional)</span>
+                    </label>
+                    <input
+                      id="wizard-date"
+                      type="date"
+                      value={beatenAt}
+                      onChange={(event) => {
+                        setBeatenAt(event.target.value);
+                        const parsed = Number(event.target.value.slice(0, 4));
+                        if (parsed >= 1970 && parsed <= 2100) setYear(parsed);
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={favorite}
+                    style={{ alignSelf: 'flex-end', padding: '9px 16px' }}
+                    onClick={() => setFavorite((v) => !v)}
+                  >
+                    ★ Favorito
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
 

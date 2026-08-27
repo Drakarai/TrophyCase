@@ -49,6 +49,21 @@ export function parseDate(value) {
   return text;
 }
 
+/**
+ * En qué punto está el juego.
+ *
+ *  · `playing` — lo estás jugando ahora. No tiene año ni nota todavía.
+ *  · `beaten`  — pasado. Es el estado por defecto y el que ocupa la estantería
+ *                por años.
+ */
+export const ESTADOS = ['playing', 'beaten'];
+
+export function parseStatus(value) {
+  if (value === undefined || value === null || value === '') return 'beaten';
+  if (!ESTADOS.includes(value)) throw new ValidationError('Ese estado de juego no existe.');
+  return value;
+}
+
 export function parsePlatform(value) {
   if (typeof value !== 'string' || !isPlatform(value)) {
     throw new ValidationError('Tienes que elegir una consola o plataforma válida.');
@@ -136,6 +151,7 @@ export function buildGame(body) {
     title,
     sortKey: sortKey(title),
     year: parseYear(body?.year),
+    status: parseStatus(body?.status),
     platform,
     // La consola elegida siempre cuenta como disponible, aunque la hayas
     // elegido a mano y ninguna fuente la mencionara.
@@ -163,6 +179,7 @@ export function applyPatch(game, patch) {
     game.sortKey = sortKey(game.title);
   }
   if ('year' in patch) game.year = parseYear(patch.year);
+  if ('status' in patch) game.status = parseStatus(patch.status);
   if ('platform' in patch) game.platform = parsePlatform(patch.platform);
   if ('availablePlatforms' in patch) game.availablePlatforms = normalisePlatforms(patch.availablePlatforms);
   if ('review' in patch) game.review = parseText(patch.review, 20_000, 'La reseña');
@@ -210,6 +227,8 @@ export function buildTrophy(raw, index = 0) {
 /** Migra registros de versiones antiguas para que la UI nunca vea huecos. */
 export function hydrateGame(game) {
   game.sortKey ??= sortKey(game.title ?? '');
+  // Lo guardado antes de que existieran los estados es, por definición, pasado.
+  game.status = ESTADOS.includes(game.status) ? game.status : 'beaten';
   game.availablePlatforms = normalisePlatforms(game.availablePlatforms);
   game.art = parseArt(game.art);
   game.sources = parseSources(game.sources);

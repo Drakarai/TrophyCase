@@ -636,6 +636,7 @@ a {
 /* --- barra de progreso de trofeos --- */
 
 .progress {
+  display: block;
   height: 6px;
   border-radius: 999px;
   background: var(--panel-sunken);
@@ -644,6 +645,7 @@ a {
 }
 
 .progress__fill {
+  display: block;
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--accent), var(--accent-deep));
@@ -1340,7 +1342,10 @@ a {
   font-weight: 700;
 }
 
+/* `display: block` no es opcional: son <span>, y un elemento en línea ignora
+   width y height, así que los rellenos medían cero y las barras salían vacías. */
 .bar__track {
+  display: block;
   height: 13px;
   border-radius: 999px;
   background: var(--panel-sunken);
@@ -1349,6 +1354,7 @@ a {
 }
 
 .bar__fill {
+  display: block;
   height: 100%;
   border-radius: 999px;
   transition: width 0.5s var(--ease-soft);
@@ -1935,4 +1941,130 @@ a {
   .detail {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* --------------------------------------------------------------------------
+   Ahora jugando
+   -------------------------------------------------------------------------- */
+
+.year__plate--playing {
+  background: linear-gradient(var(--accent), var(--accent-deep));
+  border-color: var(--accent-deep);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.year__plate--playing small {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* Un punto que late: distingue de un vistazo la sección viva del resto. */
+.playing__pulse {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.8);
+  animation: latido 2.2s ease-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes latido {
+  70% {
+    box-shadow: 0 0 0 9px rgba(255, 255, 255, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+  }
+}
+
+.pill--playing {
+  background: linear-gradient(var(--accent), var(--accent-deep));
+}
+
+.card--destacada {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* --------------------------------------------------------------------------
+   Resumen del año
+   -------------------------------------------------------------------------- */
+
+/* Mosaico de carátulas: el "mira todo lo que jugué" de un vistazo. */
+.mosaico {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  border: 1px solid var(--border);
+}
+
+.mosaico img,
+.mosaico__hueco {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+  box-shadow: var(--shadow-sm);
+}
+
+.mosaico__hueco {
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text-soft);
+  background: linear-gradient(160deg, var(--panel-2), var(--panel));
+  overflow: hidden;
+}
+
+.destacado {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, var(--panel));
+}
+
+.destacado img {
+  width: 68px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+
+.destacado__etiqueta {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-faint);
+  margin-bottom: 3px;
+}
+
+.destacado__titulo {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.destacado__resena {
+  margin: 8px 0 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-soft);
+  font-style: italic;
 }
