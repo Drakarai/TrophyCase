@@ -31,22 +31,36 @@ export class AuthError extends Error {
 }
 
 /**
- * Secreto con el que se firman las sesiones. En producción viene de la
- * variable de entorno; en local se genera uno y se guarda en la base de datos
- * para que las sesiones sobrevivan a un reinicio.
+ * Secreto con el que se firman las sesiones.
+ *
+ * Si defines AUTH_SECRET manda esa; si no, se genera una y se guarda en la
+ * base de datos, que es persistente también en la nube. Por eso AUTH_SECRET es
+ * opcional: sirve para poder rotarla o para compartirla entre dos despliegues.
+ *
+ * El INSERT es DO NOTHING y luego se relee a propósito: si dos arranques en
+ * frío coinciden la primera vez, los dos acaban usando el mismo valor. Con un
+ * DO UPDATE, el segundo pisaría al primero y tumbaría su sesión recién creada.
  */
 async function sessionSecret() {
   const fromEnv = process.env.AUTH_SECRET?.trim();
   if (fromEnv) return fromEnv;
   await initDb();
-  const existing = await db().execute({ sql: 'SELECT value FROM settings WHERE key = ?', args: ['_sessionSecret'] });
-  if (existing.rows.length > 0) return String(existing.rows[0].value);
-  const generated = randomBytes(32).toString('hex');
+
+  const read = async () => {
+    const result = await db().execute({ sql: 'SELECT value FROM settings WHERE key = ?', args: ['_sessionSecret'] });
+    return result.rows.length > 0 ? String(result.rows[0].value) : null;
+  };
+
+  const existing = await read();
+  if (existing) return existing;
+
   await db().execute({
-    sql: 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-    args: ['_sessionSecret', generated],
+    sql: 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING',
+    args: ['_sessionSecret', randomBytes(32).toString('hex')],
   });
-  return generated;
+  const stored = await read();
+  if (!stored) throw new AuthError('No se pudo preparar el secreto de sesión.', 500);
+  return stored;
 }
 
 /** ¿Hay ya una contraseña puesta? Si no, la app pide crearla al entrar. */

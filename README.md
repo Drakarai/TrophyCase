@@ -46,6 +46,10 @@ esquina.
 
 ## Probarlo en tu ordenador
 
+**Esto es opcional.** Si sólo quieres usar la app, salta al apartado siguiente:
+el despliegue en la nube no necesita terminal. Esto es para trastear con el
+código en local.
+
 Necesitas [Node.js](https://nodejs.org) 20 o superior.
 
 ```bash
@@ -67,70 +71,93 @@ npm run dev       # API en :5178, interfaz en http://localhost:5173
 
 ## Ponerlo en la nube (gratis)
 
-Dos servicios, los dos con plan gratuito y sin tarjeta: **Vercel** aloja la app y
-la API, **Turso** guarda los datos.
+Todo esto se hace **desde el navegador, sin escribir un solo comando**. Dos
+servicios, los dos con plan gratuito y sin tarjeta: **Turso** guarda los datos y
+**Vercel** aloja la app.
+
+Tardarás unos quince minutos, y la mayor parte es esperar a que compile.
 
 ### 1. La base de datos (Turso)
 
-```bash
-npm install -g @tursodatabase/cli   # o: brew install tursodatabase/tap/turso
-turso auth signup
-turso db create trophycase
-turso db show trophycase --url      # -> TURSO_DATABASE_URL
-turso db tokens create trophycase   # -> TURSO_AUTH_TOKEN
-```
+1. Entra en [turso.tech](https://turso.tech) y crea una cuenta con GitHub.
+2. Crea una base de datos nueva. Llámala `trophycase` y deja el plan gratuito.
+3. En la página de esa base de datos necesitas **dos datos**. Cópialos a un bloc
+   de notas, que los pegarás en el paso siguiente:
+   - **La URL de conexión.** Empieza por `libsql://` y acaba en `.turso.io`.
+   - **Un token de acceso.** Busca el botón de crear o generar token (*Create
+     Token*). Es una cadena muy larga y **normalmente sólo se enseña una vez**:
+     cópiala entera en cuanto salga.
 
-No hace falta crear ninguna tabla: la app se encarga la primera vez que arranca.
+No hay que crear ninguna tabla ni ejecutar nada: la app monta el esquema sola la
+primera vez que arranca.
 
-### 2. El secreto de las sesiones
+> Si pierdes el token no pasa nada: genera otro y cambia la variable en Vercel.
 
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
+### 2. Desplegar (Vercel)
 
-Guárdalo: es lo que firma tu cookie de sesión.
+1. Entra en [vercel.com](https://vercel.com) con **Continue with GitHub**.
+2. **Add New → Project**, busca el repositorio `TrophyCase` y dale a **Import**.
+3. No toques nada de la compilación: ya viene resuelto en `vercel.json`.
+4. Abre **Environment Variables** y añade estas dos, una a una (el nombre a la
+   izquierda, el valor a la derecha):
 
-### 3. Desplegar (Vercel)
-
-1. Entra en [vercel.com](https://vercel.com) con tu cuenta de GitHub.
-2. **Add New → Project** y elige este repositorio. La configuración de compilación
-   ya viene en `vercel.json`, no toques nada.
-3. En **Environment Variables** mete, como mínimo:
-
-   | Variable | Valor |
+   | Name | Value |
    |---|---|
-   | `TURSO_DATABASE_URL` | lo que dio `turso db show` |
-   | `TURSO_AUTH_TOKEN` | lo que dio `turso db tokens create` |
-   | `AUTH_SECRET` | el secreto del paso 2 |
-   | `STEAMGRIDDB_API_KEY` | tu clave de SteamGridDB |
+   | `TURSO_DATABASE_URL` | la URL `libsql://…` del paso 1 |
+   | `TURSO_AUTH_TOKEN` | el token largo del paso 1 |
 
-   Las demás claves de API puedes meterlas luego desde Ajustes dentro de la app.
-4. **Deploy**. Al terminar tendrás una URL tipo `trophycase-xxx.vercel.app`.
+   Son las únicas que hacen falta aquí. Las claves de API van dentro de la app.
+5. **Deploy**, y espera al minuto y pico que tarda en compilar.
 
-A partir de ahí, **cada `git push` a esta rama despliega solo**.
+Al terminar tendrás una dirección tipo `trophycase-xxxx.vercel.app`.
 
-Al entrar por primera vez te pedirá crear la contraseña. Hazlo tú enseguida: es
-lo único que separa tu biblioteca del resto de internet.
+A partir de aquí, **cada cambio que se suba al repositorio se despliega solo**.
+
+### 3. Primer arranque
+
+Abre esa dirección. Te pedirá crear una contraseña: **hazlo enseguida**, porque
+hasta ese momento la app está en internet sin dueño y la pondría la primera
+persona que entrase.
+
+Ya dentro, ve a **⚙ Ajustes** y pega la clave de SteamGridDB, que es la que
+busca los juegos y trae las carátulas:
+
+1. Entra en [steamgriddb.com](https://www.steamgriddb.com) y crea cuenta (vale
+   la de Steam).
+2. Ve a [Preferences → API](https://www.steamgriddb.com/profile/preferences/api)
+   y genera una clave.
+3. Pégala en Ajustes y dale a **Probar conexión** para confirmar que funciona.
+4. Guarda.
+
+Las demás claves (Steam, RetroAchievements, IGDB) son opcionales y se meten en
+esa misma pantalla cuando quieras. Están explicadas más abajo.
 
 ### 4. Instalarla como app
 
-- **Android (Chrome):** abre la URL → menú de los tres puntos → *Instalar
-  aplicación* (o *Añadir a pantalla de inicio*). Queda con su icono y sin barra
-  de navegador.
-- **PC (Chrome/Edge):** abre la URL → icono de instalar en la barra de
-  direcciones, o menú → *Instalar TrophyCase*.
+- **Android (Chrome):** abre la dirección → menú de los tres puntos → *Instalar
+  aplicación* (o *Añadir a pantalla de inicio*). Queda con su icono, sin barra de
+  navegador.
+- **PC (Chrome o Edge):** abre la dirección → icono de instalar en la barra de
+  direcciones (a la derecha del todo), o menú → *Instalar TrophyCase*.
 
-### 5. Traerte lo que ya tenías
+### 5. Si algo no sale
 
-Si venías de la versión que guardaba en `data/library.json`:
+- **«No such table» o error de base de datos** al entrar: casi siempre es que la
+  URL o el token están mal copiados. Revísalos en Vercel, en
+  *Settings → Environment Variables*, y vuelve a desplegar desde
+  *Deployments → … → Redeploy*.
+- **La app carga pero no encuentra juegos al buscar**: falta la clave de
+  SteamGridDB o está mal. Compruébala en ⚙ Ajustes, que tiene un botón de
+  *Probar conexión*.
+- **Se te olvidó la contraseña**: no hay forma de recuperarla. Borra la fila de
+  la tabla `users` desde el panel de Turso y la app te dejará crearla otra vez.
+  Tus juegos no se tocan.
 
-```bash
-TURSO_DATABASE_URL=... TURSO_AUTH_TOKEN=... npm run migrate:json
-```
+### Traerte una biblioteca que ya tuvieras
 
-O, desde la app: **Ajustes → Importar biblioteca** con el JSON que exportaste.
-
----
+Si venías de la versión que guardaba en `data/library.json`: en la app, **⚙
+Ajustes → Importar biblioteca**, y le das ese fichero. También hay un script
+(`npm run migrate:json`) si prefieres la terminal.
 
 ## Claves de API
 
@@ -191,6 +218,8 @@ servidor, y es él quien llama a cada servicio.
 
 - Una sola contraseña, guardada como PBKDF2-SHA512 con sal. No hay forma de
   recuperarla: apúntala en tu gestor de contraseñas.
+- El secreto que firma las sesiones se genera solo y vive en la base de datos.
+  Puedes fijarlo tú con `AUTH_SECRET` si quieres rotarlo.
 - Sesión en cookie `HttpOnly` firmada con HMAC, válida 60 días.
 - Ocho intentos fallidos bloquean el acceso 15 minutos.
 - Todo `/api` salvo entrar y comprobar estado exige sesión.
