@@ -10,9 +10,12 @@
     "dev:web": "vite",
     "build": "vite build",
     "start": "node server/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/make-icons.mjs",
+    "migrate:json": "node scripts/import-json-library.mjs"
   },
   "dependencies": {
+    "@libsql/client": "^0.17.4",
     "express": "^4.21.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

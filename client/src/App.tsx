@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, ApiError } from './lib/api';
+import { api, ApiError, setUnauthorizedHandler } from './lib/api';
 import {
   groupByPlatformThenYear,
   groupByYearThenPlatform,
@@ -7,6 +7,7 @@ import {
 } from './lib/format';
 import type { Game, GameDetail, Platform, ProviderStatus } from './lib/types';
 import { AddGameWizard } from './components/AddGameWizard';
+import { AuthGate } from './components/AuthGate';
 import { Channel } from './components/Channel';
 import { GameSheet } from './components/GameSheet';
 import { SettingsSheet } from './components/SettingsSheet';
@@ -17,6 +18,34 @@ type Theme = 'wii' | 'steam';
 type Grouping = 'year' | 'platform';
 type Overlay = 'add' | 'settings' | 'stats' | null;
 
+/**
+ * Rastro de «aquí había sesión». No es una credencial —la de verdad es la
+ * cookie firmada, que el navegador guarda aparte— sino la única forma de saber,
+ * estando sin cobertura, si tiene sentido enseñar la biblioteca cacheada.
+ */
+const SESSION_HINT = 'trophycase:sesion';
+const rememberSession = () => {
+  try {
+    localStorage.setItem(SESSION_HINT, '1');
+  } catch {
+    /* modo incógnito o almacenamiento bloqueado: se sigue igual */
+  }
+};
+const forgetSession = () => {
+  try {
+    localStorage.removeItem(SESSION_HINT);
+  } catch {
+    /* ídem */
+  }
+};
+const rememberedSession = () => {
+  try {
+    return localStorage.getItem(SESSION_HINT) === '1';
+  } catch {
+    return false;
+  }
+};
+
 const SORT_LABELS: Record<SortMode, string> = {
   title: 'Título',
   rating: 'Nota',
@@ -26,6 +55,10 @@ const SORT_LABELS: Record<SortMode, string> = {
 
 export function App() {
   const { toasts, notify, dismiss } = useToasts();
+
+  // `null` mientras se consulta al servidor: no se pinta nada hasta saber si
+  // hay sesión, para no enseñar la biblioteca vacía por un instante.
+  const [auth, setAuth] = useState<{ hasAccount: boolean; loggedIn: boolean } | null>(null);
 
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('trophycase:theme') as Theme) || 'wii');
   const [grouping, setGrouping] = useState<Grouping>(
@@ -44,11 +77,13 @@ export function App() {
     igdb: false,
   });
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(() => !navigator.onLine);
 
   const [query, setQuery] = useState('');
   const [platformFilter, setPlatformFilter] = useState<string | null>(null);
   const [yearFilter, setYearFilter] = useState<number | null>(null);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -57,25 +92,68 @@ export function App() {
   const platformMap = useMemo(() => new Map(platforms.map((p) => [p.slug, p])), [platforms]);
 
   useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      forgetSession();
+      setAuth((current) => (current ? { ...current, loggedIn: false } : current));
+    });
+    api
+      .authState()
+      .then((state) => {
+        if (state.loggedIn) rememberSession();
+        else forgetSession();
+        setAuth(state);
+      })
+      .catch((err: ApiError) => {
+        // Sin conexión no se puede preguntar al servidor. Si la última vez
+        // habías entrado, se da por buena la sesión y se enseña la estantería
+        // que guardó el service worker; en cuanto vuelva la red, cualquier
+        // 401 devuelve a la pantalla de acceso.
+        const offline = err.status === 0 && rememberedSession();
+        setAuth({ hasAccount: true, loggedIn: offline });
+      });
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('trophycase:theme', theme);
+    // Que la barra de estado de Android acompañe al tema.
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'wii' ? '#e4ebf2' : '#1a2939');
   }, [theme]);
   useEffect(() => localStorage.setItem('trophycase:grouping', grouping), [grouping]);
   useEffect(() => localStorage.setItem('trophycase:sort', sort), [sort]);
 
   const refresh = useCallback(async () => {
     try {
-      const [list, status] = await Promise.all([api.listGames(), api.providers()]);
-      setGames(list);
-      setProviders(status);
+      setGames(await api.listGames());
     } catch (err) {
-      notify((err as ApiError).message, 'bad');
+      // Sin cobertura y sin copia guardada no hay nada que enseñar; el aviso
+      // de «sin conexión» ya lo explica, así que no se repite en un mensaje.
+      if ((err as ApiError).status !== 0) notify((err as ApiError).message, 'bad');
     } finally {
       setLoading(false);
+    }
+    try {
+      // Esta no se cachea: sin red simplemente conservamos lo último que había.
+      setProviders(await api.providers());
+    } catch {
+      /* se mantiene el estado anterior */
     }
   }, [notify]);
 
   useEffect(() => {
+    if (!auth?.loggedIn) return;
     api
       .platforms()
       .then((data) => {
@@ -84,7 +162,7 @@ export function App() {
       })
       .catch((err: ApiError) => notify(err.message, 'bad'));
     void refresh();
-  }, [refresh, notify]);
+  }, [auth?.loggedIn, refresh, notify]);
 
   // Un juego se abre pidiendo su ficha completa (los listados no traen trofeos).
   const openDetail = useCallback(
@@ -140,6 +218,10 @@ export function App() {
     [games],
   );
 
+  // En móvil los filtros van plegados, así que el botón lleva la cuenta de
+  // cuántos están puestos: si no, no se ve que la lista está recortada.
+  const activeFilters = (yearFilter ? 1 : 0) + (platformFilter ? 1 : 0) + (onlyFavorites ? 1 : 0);
+
   const toggleSection = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current);
@@ -149,6 +231,26 @@ export function App() {
     });
 
   const today = new Date();
+
+  if (auth === null) {
+    return (
+      <div className="gate">
+        <span className="spinner" />
+      </div>
+    );
+  }
+
+  if (!auth.loggedIn) {
+    return (
+      <AuthGate
+        hasAccount={auth.hasAccount}
+        onDone={() => {
+          rememberSession();
+          setAuth({ hasAccount: true, loggedIn: true });
+        }}
+      />
+    );
+  }
 
   return (
     <div className="shell">
@@ -197,7 +299,13 @@ export function App() {
       </header>
 
       <main className="shell__body">
-        {!loading && !providers.steamgriddb && (
+        {offline && (
+          <div className="note note--warn" style={{ marginBottom: 16 }}>
+            Sin conexión. Puedes mirar tu estantería, pero no añadir juegos ni guardar cambios hasta que vuelva la red.
+          </div>
+        )}
+
+        {!loading && !offline && !providers.steamgriddb && (
           <div className="note note--warn" style={{ marginBottom: 16 }}>
             Falta la clave de SteamGridDB: sin ella no se pueden buscar juegos ni traer carátulas.{' '}
             <button type="button" className="btn btn--sm" onClick={() => setOverlay('settings')}>
@@ -207,57 +315,82 @@ export function App() {
         )}
 
         {games.length > 0 && (
-          <div className="filters">
-            <div className="field field--grow">
-              <span>🔍</span>
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Buscar en tu estantería…"
-              />
-            </div>
-
-            <div className="field">
-              <select value={yearFilter ?? ''} onChange={(event) => setYearFilter(Number(event.target.value) || null)}>
-                <option value="">Todos los años</option>
-                {usedYears.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <select value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
-                {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
-                  <option key={mode} value={mode}>
-                    Ordenar por {SORT_LABELS[mode].toLowerCase()}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button type="button" className="chip" aria-pressed={onlyFavorites} onClick={() => setOnlyFavorites((v) => !v)}>
-              ★ Favoritos
-            </button>
-
-            {usedPlatforms.length > 1 && (
-              <div className="chips">
-                {usedPlatforms.map((platform) => (
-                  <button
-                    key={platform.slug}
-                    type="button"
-                    className="chip"
-                    aria-pressed={platformFilter === platform.slug}
-                    onClick={() => setPlatformFilter(platformFilter === platform.slug ? null : platform.slug)}
-                  >
-                    <span className="chip__dot" style={{ background: platform.accent }} />
-                    {platform.short}
-                  </button>
-                ))}
+          <div className={`filters${filtersOpen ? ' filters--open' : ''}`}>
+            <div className="row" style={{ gap: 10 }}>
+              <div className="field field--grow">
+                <span>🔍</span>
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Buscar en tu estantería…"
+                />
               </div>
-            )}
+              <button
+                type="button"
+                className="btn btn--sm filters__toggle"
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((v) => !v)}
+              >
+                {activeFilters > 0 ? `Filtros · ${activeFilters}` : 'Filtros'}
+              </button>
+            </div>
+
+            <div className="filters__extra">
+              <div className="field">
+                <select
+                  value={yearFilter ?? ''}
+                  onChange={(event) => setYearFilter(Number(event.target.value) || null)}
+                  aria-label="Filtrar por año"
+                >
+                  <option value="">Todos los años</option>
+                  {usedYears.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field">
+                <select
+                  value={sort}
+                  onChange={(event) => setSort(event.target.value as SortMode)}
+                  aria-label="Ordenar"
+                >
+                  {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
+                    <option key={mode} value={mode}>
+                      Ordenar por {SORT_LABELS[mode].toLowerCase()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={onlyFavorites}
+                onClick={() => setOnlyFavorites((v) => !v)}
+              >
+                ★ Favoritos
+              </button>
+
+              {usedPlatforms.length > 1 && (
+                <div className="chips">
+                  {usedPlatforms.map((platform) => (
+                    <button
+                      key={platform.slug}
+                      type="button"
+                      className="chip"
+                      aria-pressed={platformFilter === platform.slug}
+                      onClick={() => setPlatformFilter(platformFilter === platform.slug ? null : platform.slug)}
+                    >
+                      <span className="chip__dot" style={{ background: platform.accent }} />
+                      {platform.short}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -411,7 +544,16 @@ export function App() {
       )}
 
       {overlay === 'settings' && (
-        <SettingsSheet onClose={() => setOverlay(null)} onSaved={() => void refresh()} notify={notify} />
+        <SettingsSheet
+          onClose={() => setOverlay(null)}
+          onSaved={() => void refresh()}
+          onLoggedOut={() => {
+            forgetSession();
+            navigator.serviceWorker?.controller?.postMessage({ type: 'clear-private-cache' });
+            setAuth({ hasAccount: true, loggedIn: false });
+          }}
+          notify={notify}
+        />
       )}
 
       {overlay === 'stats' && (

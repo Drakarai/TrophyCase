@@ -155,6 +155,7 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
         <LinkPicker
           kind={linking}
           title={game.title}
+          platform={game.platform}
           onCancel={() => setLinking(null)}
           onPick={(ids) => importFrom(linking, ids)}
           notify={notify}
@@ -295,12 +296,14 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
 function LinkPicker({
   kind,
   title,
+  platform,
   onPick,
   onCancel,
   notify,
 }: {
   kind: 'steam' | 'retroachievements';
   title: string;
+  platform: string;
   onPick: (ids: { appId?: number; gameId?: number }) => void;
   onCancel: () => void;
   notify: Notify;
@@ -309,12 +312,15 @@ function LinkPicker({
   const [loading, setLoading] = useState(false);
   const [steamHits, setSteamHits] = useState<Array<{ appId: number; name: string; image: string | null }>>([]);
   const [raHits, setRaHits] = useState<RaMatch[]>([]);
+  // Buscar sólo en la consola del juego es lo que hace que esto sea rápido:
+  // RetroAchievements no tiene buscador global, va consola por consola.
+  const [onlyThisConsole, setOnlyThisConsole] = useState(true);
 
   async function search() {
     setLoading(true);
     try {
       if (kind === 'steam') setSteamHits(await api.searchSteam(term));
-      else setRaHits(await api.searchRetroAchievements(term));
+      else setRaHits(await api.searchRetroAchievements(term, onlyThisConsole ? platform : undefined));
     } catch (err) {
       notify((err as ApiError).message, 'bad');
     } finally {
@@ -328,9 +334,20 @@ function LinkPicker({
         Buscar en {kind === 'steam' ? 'Steam' : 'RetroAchievements'}
       </div>
       {kind === 'retroachievements' && (
-        <p className="muted" style={{ marginBottom: 8 }}>
-          La primera búsqueda tarda un poco: se descarga el catálogo de RetroAchievements y se guarda en caché.
-        </p>
+        <>
+          <p className="muted" style={{ marginBottom: 8 }}>
+            La primera búsqueda de cada consola tarda unos segundos: se descarga su catálogo y se guarda en caché.
+          </p>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={onlyThisConsole}
+            style={{ marginBottom: 10 }}
+            onClick={() => setOnlyThisConsole((v) => !v)}
+          >
+            Buscar sólo en esta consola
+          </button>
+        </>
       )}
       <div className="row" style={{ marginBottom: 10 }}>
         <div className="field field--grow">

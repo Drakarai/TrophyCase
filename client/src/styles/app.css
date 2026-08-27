@@ -365,6 +365,12 @@ a {
   width: 100%;
 }
 
+/* En escritorio no envuelve nada: los hijos se colocan como si no existiera.
+   En móvil pasa a ser el cajón plegable de filtros. */
+.filters__extra {
+  display: contents;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -612,10 +618,19 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   font-size: 12px;
   color: var(--text-faint);
   font-weight: 700;
+}
+
+.channel__stars {
+  font-size: 13px;
+}
+
+.channel__count {
+  white-space: nowrap;
 }
 
 /* --- barra de progreso de trofeos --- */
@@ -1477,5 +1492,424 @@ a {
   }
   .overlay {
     padding: 10px;
+  }
+}
+
+/* ==========================================================================
+   Pantalla de acceso
+   ========================================================================== */
+
+.gate {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+.gate__card {
+  width: 100%;
+  max-width: 380px;
+  padding: 28px 26px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+}
+
+.gate__mark {
+  width: 66px;
+  height: 66px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  border-radius: var(--radius-pill);
+  background: radial-gradient(circle at 34% 28%, #ffffff, var(--accent) 62%, var(--accent-deep));
+  box-shadow: inset 0 -3px 8px rgba(0, 0, 0, 0.22), 0 6px 18px rgba(13, 127, 188, 0.45);
+}
+
+.gate__title {
+  margin: 0 0 8px;
+  text-align: center;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.gate__sub {
+  margin: 0 0 22px;
+  text-align: center;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-soft);
+}
+
+.gate__submit {
+  width: 100%;
+  padding: 12px;
+  font-size: 15px;
+}
+
+/* ==========================================================================
+   Móvil
+   --------------------------------------------------------------------------
+   Por debajo de 760px la app se reordena para el pulgar: los filtros se
+   esconden tras un botón, las superposiciones pasan a pantalla completa y el
+   dock respeta la barra de gestos de Android.
+   ========================================================================== */
+
+/* El dock siempre por encima de la zona de gestos, en cualquier tamaño. */
+.dock {
+  height: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.shell {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom));
+}
+
+/* Botón que despliega los filtros; sólo existe en móvil. */
+.filters__toggle {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  /* En una pantalla de teléfono una barra fija de dos filas se come el sitio.
+     El dock, que sí es fijo, ya tiene lo que se usa a menudo. */
+  .topbar {
+    position: static;
+  }
+
+  .topbar__inner {
+    height: 58px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .topbar__brand {
+    font-size: 17px;
+    gap: 8px;
+  }
+
+  .topbar__mark {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+
+  /* La fecha larga no cabe; el año sí, y es lo que importa. */
+  .topbar__clock {
+    margin-left: auto;
+    padding: 4px 12px;
+  }
+
+  .topbar__clock span {
+    display: none;
+  }
+
+  .topbar__clock b {
+    font-size: 16px;
+  }
+
+  .topbar__actions {
+    order: 3;
+    width: 100%;
+  }
+
+  .topbar__actions .chip {
+    flex: 1;
+  }
+
+  /* Con «Por año / Por consola» en su propia fila, la barra crece. */
+  .topbar__inner {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .shell__body {
+    padding: 14px 12px 24px;
+  }
+
+  /* Los filtros se pliegan: en un móvil ocupaban media pantalla. */
+  .filters {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px;
+    margin-bottom: 14px;
+  }
+
+  .filters__toggle {
+    display: inline-flex;
+  }
+
+  .filters__extra {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .filters--open .filters__extra {
+    display: flex;
+  }
+
+  .filters .field {
+    width: 100%;
+  }
+
+  .filters .chips {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .filters .chips .chip {
+    flex-shrink: 0;
+  }
+
+  .year {
+    margin-bottom: 24px;
+  }
+
+  .year__plate {
+    font-size: 21px;
+    padding: 6px 16px;
+  }
+
+  .year__plate small {
+    font-size: 11px;
+  }
+
+  /* Tres columnas: con dos, cada carátula ocupaba media pantalla y no se veía
+     ni un año entero de un vistazo. */
+  .channels {
+    grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
+    gap: 10px;
+  }
+
+  .channel__plate {
+    padding: 8px 9px 10px;
+  }
+
+  .channel__title {
+    font-size: 11.5px;
+    margin-bottom: 4px;
+  }
+
+  .channel__meta {
+    font-size: 10px;
+  }
+
+  /* En columnas de ~100px las estrellas y el contador no caben a 13px. */
+  .channel__stars {
+    font-size: 10.5px;
+  }
+
+  .channel__crown .pill {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+
+  /* --- superposiciones a pantalla completa --- */
+  .overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .sheet,
+  .sheet--narrow {
+    max-width: none;
+    min-height: 100dvh;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+  }
+
+  .sheet__head {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 12px 14px;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+
+  .sheet__title {
+    font-size: 17px;
+  }
+
+  .sheet__body {
+    padding: 14px;
+    /* Hueco para el pie pegajoso del asistente. */
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  /* El pie de los paneles se queda abajo, al alcance del pulgar. */
+  .sheet > footer.sheet__head {
+    position: sticky;
+    bottom: 0;
+    top: auto;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .hero {
+    min-height: 150px;
+    padding: 14px;
+  }
+
+  .review {
+    min-height: 120px;
+  }
+
+  .hero__poster {
+    width: 76px;
+  }
+
+  .hero__title {
+    font-size: 21px;
+  }
+
+  .hero__logo {
+    max-height: 78px;
+    max-width: 62%;
+  }
+
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .card {
+    padding: 13px;
+  }
+
+  .meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  /* Sin altura máxima: en móvil la lista fluye con la página. */
+  .trophies {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .trophy {
+    padding: 8px;
+    gap: 9px;
+  }
+
+  .trophy__icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .trophy__name {
+    font-size: 13px;
+  }
+
+  .trophy__desc {
+    font-size: 11.5px;
+  }
+
+  .trophy__side {
+    font-size: 10.5px;
+  }
+
+  .results {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: none;
+    gap: 9px;
+  }
+
+  .platform-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+
+  .steps {
+    gap: 4px;
+  }
+
+  /* En pantalla estrecha los cuatro pasos no caben con texto: se deja el activo. */
+  .step {
+    padding: 6px 4px;
+    font-size: 11px;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat__value {
+    font-size: 24px;
+  }
+
+  .bar {
+    grid-template-columns: 88px 1fr 36px;
+    font-size: 12px;
+  }
+
+  .toasts {
+    right: 12px;
+    left: 12px;
+    bottom: calc(100px + env(safe-area-inset-bottom));
+    max-width: none;
+  }
+
+  /* Dedos, no ratón: nada por debajo de 44px de alto. */
+  .btn,
+  .chip {
+    min-height: 40px;
+  }
+
+  .btn--sm,
+  .chip {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .stars--input {
+    font-size: 34px;
+  }
+}
+
+/* En móvil el hover no existe: el «levantarse» de las baldosas al pasar por
+   encima se queda pegado tras un toque. Se limita a los punteros de verdad. */
+@media (hover: none) {
+  .channel:hover {
+    transform: none;
+    box-shadow: var(--shadow);
+  }
+
+  .channel:active {
+    transform: scale(0.97);
+  }
+
+  .result:hover,
+  .platform-card:hover,
+  .btn:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .trophy:hover {
+    transform: none;
+  }
+}
+
+/* Tablets: ni cuadrícula de teléfono ni de escritorio. */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .channels {
+    grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  }
+
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -126,7 +126,6 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
         sources: {
           steamgriddbId: candidate.game.sgdbId,
           steamAppId: candidate.game.steamAppId,
-          retroAchievementsId: pickRaMatch(candidate, platform),
         },
       });
       onCreated(game);
@@ -442,10 +441,4 @@ function SearchCard({ result, onPick }: { result: SearchResult; onPick: () => vo
       </div>
     </button>
   );
-}
-
-/** Si RetroAchievements tiene el juego en esa misma consola, engánchalo ya. */
-function pickRaMatch(candidate: CandidateDetail, platform: string): number | null {
-  const match = candidate.platforms.retroAchievements.find((entry) => entry.platform === platform);
-  return match ? match.id : null;
 }

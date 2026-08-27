@@ -97,8 +97,12 @@ export interface CandidateDetail {
   platforms: {
     candidates: PlatformCandidate[];
     notes: string[];
-    retroAchievements: RaMatch[];
   };
+}
+
+export interface AuthState {
+  hasAccount: boolean;
+  loggedIn: boolean;
 }
 
 export interface ArtImage {

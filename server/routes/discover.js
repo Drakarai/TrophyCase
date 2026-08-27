@@ -104,20 +104,6 @@ async function resolvePlatforms(title, steamAppId, hints) {
     );
   }
 
-  /** @type {Array<{id:number,title:string,consoleName:string,platform:string|null,achievements:number,icon:string|null}>} */
-  let raMatches = [];
-  if (providers.retroachievements) {
-    jobs.push(
-      ra
-        .searchGames(title, { limit: 30 })
-        .then((matches) => {
-          raMatches = matches;
-          for (const match of matches) add(match.platform, 'retroachievements');
-        })
-        .catch((err) => notes.push(`RetroAchievements no pudo responder: ${err.message}`)),
-    );
-  }
-
   await Promise.all(jobs);
 
   const candidates = normalisePlatforms([...found.keys()]).map((slug) => ({
@@ -125,7 +111,7 @@ async function resolvePlatforms(title, steamAppId, hints) {
     sources: [...found.get(slug)],
   }));
 
-  return { candidates, notes, retroAchievements: raMatches };
+  return { candidates, notes };
 }
 
 /** Más imágenes de un tipo, para poder cambiar la carátula. */
@@ -143,12 +129,16 @@ discoverRouter.get('/games/:sgdbId/art/:type', async (req, res, next) => {
   }
 });
 
-/** Buscador de RetroAchievements, para enganchar logros a mano. */
+/**
+ * Buscador de RetroAchievements, para enganchar los logros de un juego.
+ * `platform` acota la búsqueda a esa consola, que es lo que la hace rápida.
+ */
 discoverRouter.get('/retroachievements/search', async (req, res, next) => {
   const term = String(req.query.q ?? '').trim();
   if (term.length < 2) return res.json({ results: [] });
+  const platform = String(req.query.platform ?? '').trim();
   try {
-    res.json({ results: await ra.searchGames(term) });
+    res.json({ results: await ra.searchGames(term, { platforms: platform ? [platform] : [] }) });
   } catch (err) {
     next(err);
   }

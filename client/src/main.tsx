@@ -12,3 +12,14 @@ createRoot(container).render(
     <App />
   </StrictMode>,
 );
+
+// El service worker es lo que hace que la app se pueda instalar y que puedas
+// mirar tu estantería sin cobertura. En desarrollo estorba (cachearía código
+// viejo), así que sólo se registra en la versión compilada.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('No se pudo registrar el service worker:', err);
+    });
+  });
+}

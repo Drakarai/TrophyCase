@@ -8,9 +8,19 @@ import type {
   ProviderStatus,
   RaMatch,
   SearchResult,
+  AuthState,
   SettingsView,
   TrophySource,
 } from './types';
+
+/**
+ * Se avisa aquí cuando el servidor responde 401: la app entera vuelve a la
+ * pantalla de acceso sin que cada llamada tenga que ocuparse de ello.
+ */
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler;
+}
 
 /** Error de la API con el mensaje que manda el servidor, ya en castellano. */
 export class ApiError extends Error {
@@ -45,6 +55,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       payload && typeof payload === 'object' && 'error' in payload
         ? String((payload as { error: unknown }).error)
         : `Error ${res.status}`;
+    // La sesión ha caducado o nunca la hubo: que la app lo sepa una sola vez.
+    if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized?.();
     throw new ApiError(message, res.status);
   }
   return payload as T;
@@ -53,6 +65,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (body: unknown) => JSON.stringify(body);
 
 export const api = {
+  // --- acceso ---
+  authState: () => request<AuthState>('/auth/state'),
+  setup: (password: string) => request<{ ok: true }>('/auth/setup', { method: 'POST', body: json({ password }) }),
+  login: (password: string) => request<{ ok: true }>('/auth/login', { method: 'POST', body: json({ password }) }),
+  logout: () => request<{ ok: true }>('/auth/logout', { method: 'POST' }),
+  changePassword: (current: string, next: string) =>
+    request<{ ok: true }>('/auth/password', { method: 'POST', body: json({ current, next }) }),
+
   // --- biblioteca ---
   listGames: () => request<{ games: Game[] }>('/games').then((r) => r.games),
   getGame: (id: string) => request<{ game: GameDetail }>(`/games/${id}`).then((r) => r.game),
@@ -93,8 +113,10 @@ export const api = {
   candidate: (sgdbId: number) => request<CandidateDetail>(`/discover/games/${sgdbId}`),
   art: (sgdbId: number, type: ArtType, page = 0) =>
     request<{ images: ArtImage[] }>(`/discover/games/${sgdbId}/art/${type}?page=${page}`).then((r) => r.images),
-  searchRetroAchievements: (q: string) =>
-    request<{ results: RaMatch[] }>(`/discover/retroachievements/search?q=${encodeURIComponent(q)}`).then((r) => r.results),
+  searchRetroAchievements: (q: string, platform?: string) =>
+    request<{ results: RaMatch[] }>(
+      `/discover/retroachievements/search?q=${encodeURIComponent(q)}${platform ? `&platform=${platform}` : ''}`,
+    ).then((r) => r.results),
   searchSteam: (q: string) =>
     request<{ results: Array<{ appId: number; name: string; image: string | null }> }>(
       `/discover/steam/search?q=${encodeURIComponent(q)}`,

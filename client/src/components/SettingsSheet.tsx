@@ -62,10 +62,12 @@ const FIELDS: Field[] = [
 export function SettingsSheet({
   onClose,
   onSaved,
+  onLoggedOut,
   notify,
 }: {
   onClose: () => void;
   onSaved: () => void;
+  onLoggedOut: () => void;
   notify: Notify;
 }) {
   const [view, setView] = useState<SettingsView | null>(null);
@@ -73,6 +75,8 @@ export function SettingsSheet({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; message: string }>>({});
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [nextPassword, setNextPassword] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -176,6 +180,59 @@ export function SettingsSheet({
               </div>
             );
           })}
+
+        <div className="card" style={{ marginTop: 18 }}>
+          <div className="card__title">Tu cuenta</div>
+          <p className="muted" style={{ marginBottom: 10 }}>
+            La contraseña con la que entras desde el PC y el móvil.
+          </p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              api
+                .changePassword(currentPassword, nextPassword)
+                .then(() => {
+                  setCurrentPassword('');
+                  setNextPassword('');
+                  notify('Contraseña cambiada.', 'good');
+                })
+                .catch((err: ApiError) => notify(err.message, 'bad'));
+            }}
+          >
+            <div className="setting" style={{ marginBottom: 10 }}>
+              <input
+                type="password"
+                autoComplete="current-password"
+                placeholder="Contraseña actual"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+              />
+            </div>
+            <div className="setting" style={{ marginBottom: 10 }}>
+              <input
+                type="password"
+                autoComplete="new-password"
+                placeholder="Contraseña nueva (mínimo 8)"
+                value={nextPassword}
+                onChange={(event) => setNextPassword(event.target.value)}
+              />
+            </div>
+            <div className="row row--wrap">
+              <button type="submit" className="btn btn--sm" disabled={!currentPassword || nextPassword.length < 8}>
+                Cambiar contraseña
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => {
+                  api.logout().finally(onLoggedOut);
+                }}
+              >
+                Cerrar sesión
+              </button>
+            </div>
+          </form>
+        </div>
 
         <div className="card" style={{ marginTop: 18 }}>
           <div className="card__title">Copia de seguridad</div>

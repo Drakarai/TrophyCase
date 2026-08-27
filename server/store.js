@@ -1,170 +1,262 @@
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { db, init as initDb } from './db.js';
 
 /**
- * Persistencia. Un único fichero JSON legible a mano: para una biblioteca
- * personal (cientos de juegos, miles de trofeos) sobra, y así puedes hacer
- * copia de seguridad con un simple copiar-pegar.
- *
- * Las escrituras van a un temporal y luego rename(), que es atómico, para que
- * un corte a media escritura no te deje el fichero a medias.
+ * Acceso a los datos. Expone la misma forma que la versión de fichero JSON
+ * —`updateGame(id, mutator)` y compañía— para que las rutas no tengan que
+ * saber que por debajo ahora hay SQL.
  */
 
-const DATA_DIR = process.env.TROPHYCASE_DATA_DIR
-  ? path.resolve(process.env.TROPHYCASE_DATA_DIR)
-  : path.resolve(process.cwd(), 'data');
+export const newId = () => randomUUID();
 
-export const CACHE_DIR = path.join(DATA_DIR, 'cache');
+export function init() {
+  return initDb();
+}
 
-const LIBRARY_FILE = path.join(DATA_DIR, 'library.json');
-const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
+// --- traducción entre filas y objetos --------------------------------------
 
-const EMPTY_LIBRARY = { version: 1, games: [] };
-const EMPTY_SETTINGS = { version: 1 };
-
-/** @type {Map<string, {data: any, queue: Promise<any>}>} */
-const files = new Map();
-
-async function readJson(file, fallback) {
+const parseJson = (value, fallback) => {
+  if (typeof value !== 'string') return fallback;
   try {
-    const raw = await fs.readFile(file, 'utf8');
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : structuredClone(fallback);
-  } catch (err) {
-    if (err.code === 'ENOENT') return structuredClone(fallback);
-    if (err instanceof SyntaxError) {
-      // No borres datos del usuario: aparta el fichero roto y sigue en blanco.
-      const broken = `${file}.broken-${Date.now()}`;
-      await fs.rename(file, broken).catch(() => {});
-      console.error(`[store] ${path.basename(file)} ilegible, guardado como ${path.basename(broken)}`);
-      return structuredClone(fallback);
-    }
-    throw err;
+    return JSON.parse(value);
+  } catch {
+    return fallback;
   }
+};
+
+function rowToGame(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    sortKey: row.sort_key,
+    year: Number(row.year),
+    platform: row.platform,
+    availablePlatforms: parseJson(row.available_platforms, []),
+    review: row.review ?? '',
+    rating: row.rating === null || row.rating === undefined ? null : Number(row.rating),
+    favorite: Boolean(row.favorite),
+    beatenAt: row.beaten_at ?? null,
+    art: parseJson(row.art, {}),
+    sources: parseJson(row.sources, {}),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    trophies: [],
+  };
 }
 
-async function writeJson(file, data) {
-  const tmp = `${file}.tmp-${process.pid}`;
-  await fs.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
-  await fs.rename(tmp, file);
+function rowToTrophy(row) {
+  return {
+    id: row.id,
+    externalId: row.external_id ?? null,
+    name: row.name,
+    description: row.description ?? '',
+    icon: row.icon ?? null,
+    iconLocked: row.icon_locked ?? null,
+    points: row.points === null || row.points === undefined ? null : Number(row.points),
+    hidden: Boolean(row.hidden),
+    rarity: row.rarity === null || row.rarity === undefined ? null : Number(row.rarity),
+    unlocked: Boolean(row.unlocked),
+    unlockedAt: row.unlocked_at ?? null,
+    source: row.source,
+    order: Number(row.sort_order),
+  };
 }
 
-function slot(file) {
-  let entry = files.get(file);
-  if (!entry) {
-    entry = { data: null, queue: Promise.resolve() };
-    files.set(file, entry);
-  }
-  return entry;
-}
+const gameColumns = [
+  'id', 'title', 'sort_key', 'year', 'platform', 'available_platforms', 'review',
+  'rating', 'favorite', 'beaten_at', 'art', 'sources', 'created_at', 'updated_at',
+];
 
-async function load(file, fallback) {
-  const entry = slot(file);
-  if (entry.data === null) entry.data = await readJson(file, fallback);
-  return entry.data;
-}
+const gameValues = (game) => [
+  game.id,
+  game.title,
+  game.sortKey,
+  game.year,
+  game.platform,
+  JSON.stringify(game.availablePlatforms ?? []),
+  game.review ?? '',
+  game.rating ?? null,
+  game.favorite ? 1 : 0,
+  game.beatenAt ?? null,
+  JSON.stringify(game.art ?? {}),
+  JSON.stringify(game.sources ?? {}),
+  game.createdAt,
+  game.updatedAt,
+];
+
+const trophyValues = (trophy, gameId, index) => [
+  trophy.id ?? newId(),
+  gameId,
+  trophy.externalId ?? null,
+  trophy.name,
+  trophy.description ?? '',
+  trophy.icon ?? null,
+  trophy.iconLocked ?? null,
+  trophy.points ?? null,
+  trophy.hidden ? 1 : 0,
+  trophy.rarity ?? null,
+  trophy.unlocked ? 1 : 0,
+  trophy.unlockedAt ?? null,
+  trophy.source ?? 'manual',
+  Number.isFinite(trophy.order) ? trophy.order : index,
+];
+
+const INSERT_GAME = `INSERT INTO games (${gameColumns.join(', ')}) VALUES (${gameColumns.map(() => '?').join(', ')})`;
+const UPSERT_GAME = `${INSERT_GAME} ON CONFLICT(id) DO UPDATE SET ${gameColumns
+  .filter((c) => c !== 'id')
+  .map((c) => `${c} = excluded.${c}`)
+  .join(', ')}`;
+const INSERT_TROPHY =
+  `INSERT INTO trophies (id, game_id, external_id, name, description, icon, icon_locked,
+     points, hidden, rarity, unlocked, unlocked_at, source, sort_order)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+// --- biblioteca ------------------------------------------------------------
 
 /**
- * Aplica `mutator` sobre los datos y los persiste. Las llamadas se encolan, así
- * que dos peticiones simultáneas no pueden pisarse.
- * @template T
- * @param {string} file
- * @param {object} fallback
- * @param {(data: any) => T} mutator
- * @returns {Promise<T>}
+ * Todos los juegos con sus trofeos. Se leen las dos tablas de una vez y se
+ * cosen en memoria: una consulta por juego sería mucho más lenta contra Turso,
+ * que va por HTTP.
  */
-function update(file, fallback, mutator) {
-  const entry = slot(file);
-  const next = entry.queue.then(async () => {
-    const data = await load(file, fallback);
-    const result = mutator(data);
-    await writeJson(file, data);
-    return result;
-  });
-  // La cola no debe romperse si un mutator lanza.
-  entry.queue = next.catch(() => {});
-  return next;
-}
-
-export async function init() {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.mkdir(CACHE_DIR, { recursive: true });
-  await load(LIBRARY_FILE, EMPTY_LIBRARY);
-  await load(SETTINGS_FILE, EMPTY_SETTINGS);
-}
-
-// --- Biblioteca ------------------------------------------------------------
-
-/** @returns {Promise<any[]>} */
 export async function listGames() {
-  const lib = await load(LIBRARY_FILE, EMPTY_LIBRARY);
-  return lib.games;
+  await init();
+  const [games, trophies] = await Promise.all([
+    db().execute('SELECT * FROM games'),
+    db().execute('SELECT * FROM trophies ORDER BY sort_order'),
+  ]);
+  const byId = new Map();
+  const result = games.rows.map((row) => {
+    const game = rowToGame(row);
+    byId.set(game.id, game);
+    return game;
+  });
+  for (const row of trophies.rows) {
+    byId.get(row.game_id)?.trophies.push(rowToTrophy(row));
+  }
+  return result;
 }
 
 /** @param {string} id */
 export async function getGame(id) {
-  const games = await listGames();
-  return games.find((g) => g.id === id) ?? null;
+  await init();
+  const [games, trophies] = await Promise.all([
+    db().execute({ sql: 'SELECT * FROM games WHERE id = ?', args: [id] }),
+    db().execute({ sql: 'SELECT * FROM trophies WHERE game_id = ? ORDER BY sort_order', args: [id] }),
+  ]);
+  if (games.rows.length === 0) return null;
+  const game = rowToGame(games.rows[0]);
+  game.trophies = trophies.rows.map(rowToTrophy);
+  return game;
 }
 
 /** @param {any} game */
-export function addGame(game) {
-  return update(LIBRARY_FILE, EMPTY_LIBRARY, (lib) => {
-    lib.games.push(game);
-    return game;
-  });
+export async function addGame(game) {
+  await init();
+  await db().execute({ sql: INSERT_GAME, args: gameValues(game) });
+  return game;
 }
 
 /**
+ * Lee el juego, deja que `mutator` lo cambie y lo vuelve a escribir entero.
+ * Reescribir los trofeos de golpe cuesta un poco más que un UPDATE preciso,
+ * pero mantiene las rutas legibles y estos son conjuntos pequeños.
+ *
  * @param {string} id
  * @param {(game: any) => void} mutator
  * @returns {Promise<any|null>} el juego actualizado, o null si no existe
  */
-export function updateGame(id, mutator) {
-  return update(LIBRARY_FILE, EMPTY_LIBRARY, (lib) => {
-    const game = lib.games.find((g) => g.id === id);
-    if (!game) return null;
-    mutator(game);
-    game.updatedAt = new Date().toISOString();
-    return game;
-  });
+export async function updateGame(id, mutator) {
+  const game = await getGame(id);
+  if (!game) return null;
+  const before = JSON.stringify(game.trophies);
+  mutator(game);
+  game.updatedAt = new Date().toISOString();
+
+  const statements = [{ sql: UPSERT_GAME, args: gameValues(game) }];
+  // Los trofeos sólo se reescriben si de verdad han cambiado.
+  if (JSON.stringify(game.trophies) !== before) {
+    statements.push({ sql: 'DELETE FROM trophies WHERE game_id = ?', args: [id] });
+    game.trophies.forEach((trophy, index) => {
+      trophy.id ??= newId();
+      statements.push({ sql: INSERT_TROPHY, args: trophyValues(trophy, id, index) });
+    });
+  }
+  await db().batch(statements, 'write');
+  return game;
 }
 
 /** @param {string} id */
-export function deleteGame(id) {
-  return update(LIBRARY_FILE, EMPTY_LIBRARY, (lib) => {
-    const i = lib.games.findIndex((g) => g.id === id);
-    if (i === -1) return false;
-    lib.games.splice(i, 1);
-    return true;
-  });
+export async function deleteGame(id) {
+  await init();
+  const result = await db().batch(
+    [
+      { sql: 'DELETE FROM trophies WHERE game_id = ?', args: [id] },
+      { sql: 'DELETE FROM games WHERE id = ?', args: [id] },
+    ],
+    'write',
+  );
+  return Number(result.at(-1)?.rowsAffected ?? 0) > 0;
 }
 
-/** Reemplaza la biblioteca entera (importar copia de seguridad). @param {any[]} games */
-export function replaceGames(games) {
-  return update(LIBRARY_FILE, EMPTY_LIBRARY, (lib) => {
-    lib.games = games;
-    return lib.games.length;
-  });
+/** Sustituye la biblioteca entera (importar copia de seguridad). @param {any[]} games */
+export async function replaceGames(games) {
+  await init();
+  const statements = [{ sql: 'DELETE FROM trophies', args: [] }, { sql: 'DELETE FROM games', args: [] }];
+  for (const game of games) {
+    statements.push({ sql: INSERT_GAME, args: gameValues(game) });
+    (game.trophies ?? []).forEach((trophy, index) => {
+      trophy.id ??= newId();
+      statements.push({ sql: INSERT_TROPHY, args: trophyValues(trophy, game.id, index) });
+    });
+  }
+  await db().batch(statements, 'write');
+  return games.length;
 }
 
-// --- Ajustes ---------------------------------------------------------------
+// --- ajustes ---------------------------------------------------------------
 
-export function readSettings() {
-  return load(SETTINGS_FILE, EMPTY_SETTINGS);
+export async function readSettings() {
+  await init();
+  const result = await db().execute('SELECT key, value FROM settings');
+  return Object.fromEntries(result.rows.map((row) => [row.key, row.value]));
 }
 
 /** @param {Record<string, unknown>} patch */
-export function writeSettings(patch) {
-  return update(SETTINGS_FILE, EMPTY_SETTINGS, (settings) => {
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === null || value === '') delete settings[key];
-      else settings[key] = value;
+export async function writeSettings(patch) {
+  await init();
+  const statements = [];
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null || value === '') {
+      statements.push({ sql: 'DELETE FROM settings WHERE key = ?', args: [key] });
+    } else {
+      statements.push({
+        sql: 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        args: [key, String(value)],
+      });
     }
-    return settings;
-  });
+  }
+  if (statements.length > 0) await db().batch(statements, 'write');
+  return readSettings();
 }
 
-export const newId = () => randomUUID();
-export { DATA_DIR };
+// --- caché ------------------------------------------------------------------
+
+/** @param {string} key */
+export async function readCache(key) {
+  await init();
+  const result = await db().execute({
+    sql: 'SELECT value FROM cache WHERE key = ? AND expires_at > ?',
+    args: [key, Date.now()],
+  });
+  return result.rows.length > 0 ? parseJson(result.rows[0].value, null) : null;
+}
+
+/** @param {string} key @param {unknown} value @param {number} ttlMs */
+export async function writeCache(key, value, ttlMs) {
+  await init();
+  await db().execute({
+    sql: `INSERT INTO cache (key, value, expires_at) VALUES (?, ?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`,
+    args: [key, JSON.stringify(value), Date.now() + ttlMs],
+  });
+}

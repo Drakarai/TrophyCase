@@ -7,9 +7,10 @@ import { platformFromRaConsoleName } from '../platforms.js';
  * Documentación: https://api-docs.retroachievements.org/
  *
  * Ojo con una peculiaridad: su API no tiene un buscador global por título, sólo
- * "dame todos los juegos de la consola X". Así que cacheamos en disco la lista
- * de juegos con logros de cada consola (filtro f=1, que la deja en un tamaño
- * razonable) y buscamos sobre esa caché.
+ * "dame todos los juegos de la consola X". Como al enlazar un juego ya sabemos
+ * en qué consola te lo pasaste, pedimos sólo esa lista (con el filtro f=1, que
+ * deja únicamente los juegos con logros) y la cacheamos. Bajarse el catálogo
+ * entero de las ~80 consolas era inviable en la nube.
  */
 
 const NAME = 'RetroAchievements';
@@ -91,27 +92,29 @@ function normalise(title) {
 }
 
 /**
- * Busca un juego por título en todas las consolas de RA.
+ * Busca un juego por título dentro de las consolas indicadas.
  *
- * La primera llamada descarga el catálogo (unos segundos); a partir de ahí sale
- * de la caché de disco.
  * @param {string} term
- * @param {{limit?: number}} [opts]
+ * @param {{platforms?: string[], limit?: number}} [opts]
+ *   `platforms` son slugs canónicos (p. ej. `['snes']`). Si se omite, se busca
+ *   en todas las consolas de RA, que es bastante más lento.
  */
 export async function searchGames(term, opts = {}) {
   const limit = opts.limit ?? 40;
   const needle = normalise(term);
   if (!needle) return [];
 
-  const consoles = await getConsoles();
-  // Descarga en tandas para no abrir 80 conexiones a la vez.
+  const wanted = new Set(opts.platforms ?? []);
+  const consoles = (await getConsoles()).filter((c) => wanted.size === 0 || wanted.has(c.platform));
+  if (consoles.length === 0) return [];
+
+  // De seis en seis para no abrir decenas de conexiones a la vez.
   /** @type {Array<any>} */
   const all = [];
   const batchSize = 6;
   for (let i = 0; i < consoles.length; i += batchSize) {
-    const batch = consoles.slice(i, i + batchSize);
     const lists = await Promise.all(
-      batch.map((c) => getConsoleGames(c.id).catch(() => [])),
+      consoles.slice(i, i + batchSize).map((c) => getConsoleGames(c.id).catch(() => [])),
     );
     for (const list of lists) all.push(...list);
   }
@@ -122,11 +125,7 @@ export async function searchGames(term, opts = {}) {
     const haystack = normalise(game.title);
     if (!haystack.includes(needle)) continue;
     const score = haystack === needle ? 0 : haystack.startsWith(needle) ? 1 : 2;
-    hits.push({
-      ...game,
-      platform: platformFromRaConsoleName(game.consoleName),
-      score,
-    });
+    hits.push({ ...game, platform: platformFromRaConsoleName(game.consoleName), score });
   }
   hits.sort((a, b) => a.score - b.score || b.achievements - a.achievements || a.title.localeCompare(b.title));
   return hits.slice(0, limit).map(({ score, ...rest }) => rest);

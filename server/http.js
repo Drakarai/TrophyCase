@@ -1,7 +1,4 @@
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
-import { createHash } from 'node:crypto';
-import { CACHE_DIR } from './store.js';
+import { readCache, writeCache } from './store.js';
 
 /** Error con código HTTP, para que las rutas puedan traducirlo tal cual. */
 export class ProviderError extends Error {
@@ -95,11 +92,14 @@ function describeHttpError(status, provider, body) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// --- Caché en disco --------------------------------------------------------
+// --- Caché -----------------------------------------------------------------
 
 /**
- * Caché sencilla en disco. La usan las listas enormes que casi nunca cambian
- * (el catálogo de juegos de RetroAchievements) para no machacar sus servidores.
+ * Caché con respaldo en la base de datos. La usan las listas que casi nunca
+ * cambian (el catálogo de una consola en RetroAchievements) para no machacar
+ * sus servidores y para sobrevivir a los arranques en frío del entorno sin
+ * servidor, donde no hay disco que valga.
+ *
  * @template T
  * @param {string} key
  * @param {number} maxAgeMs
@@ -107,19 +107,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * @returns {Promise<T>}
  */
 export async function cached(key, maxAgeMs, produce) {
-  const file = path.join(CACHE_DIR, `${createHash('sha1').update(key).digest('hex')}.json`);
   try {
-    const stat = await fs.stat(file);
-    if (Date.now() - stat.mtimeMs < maxAgeMs) {
-      return JSON.parse(await fs.readFile(file, 'utf8'));
-    }
-  } catch {
-    /* sin caché válida: se regenera */
+    const hit = await readCache(key);
+    if (hit !== null) return hit;
+  } catch (err) {
+    console.warn(`[cache] no se pudo leer ${key}: ${err.message}`);
   }
   const value = await produce();
   try {
-    await fs.mkdir(CACHE_DIR, { recursive: true });
-    await fs.writeFile(file, JSON.stringify(value), 'utf8');
+    await writeCache(key, value, maxAgeMs);
   } catch (err) {
     console.warn(`[cache] no se pudo guardar ${key}: ${err.message}`);
   }

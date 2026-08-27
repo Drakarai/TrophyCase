@@ -35,9 +35,9 @@ export function Channel({ game, platform, onOpen, showPlatform }: Props) {
       <div className="channel__plate">
         <p className="channel__title">{game.title}</p>
         <div className="channel__meta">
-          {game.rating !== null ? <Stars value={game.rating} size={13} /> : <span>Sin nota</span>}
+          {game.rating !== null ? <Stars value={game.rating} className="channel__stars" /> : <span>Sin nota</span>}
           {trophyStats.total > 0 && (
-            <span>
+            <span className="channel__count">
               {trophyStats.unlocked}/{trophyStats.total}
             </span>
           )}

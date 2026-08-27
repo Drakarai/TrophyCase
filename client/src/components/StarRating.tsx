@@ -18,11 +18,26 @@ function Star({ fill }: { fill: number }) {
   );
 }
 
-/** Estrellas de sólo lectura. */
-export function Stars({ value, size = 16 }: { value: number | null; size?: number }) {
+/**
+ * Estrellas de sólo lectura. El tamaño se puede fijar en píxeles o dejarlo a
+ * una clase, que es lo que permite encogerlas en móvil.
+ */
+export function Stars({
+  value,
+  size,
+  className,
+}: {
+  value: number | null;
+  size?: number;
+  className?: string;
+}) {
   const rating = value ?? 0;
   return (
-    <span className="stars" style={{ fontSize: size }} aria-label={`Nota: ${formatRating(value)} de 5`}>
+    <span
+      className={`stars${className ? ` ${className}` : ''}`}
+      style={size ? { fontSize: size } : undefined}
+      aria-label={`Nota: ${formatRating(value)} de 5`}
+    >
       {[0, 1, 2, 3, 4].map((i) => (
         <Star key={i} fill={Math.min(1, Math.max(0, rating - i))} />
       ))}
