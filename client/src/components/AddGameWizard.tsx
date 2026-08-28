@@ -59,7 +59,8 @@ export function AddGameWizard({
 
   // --- paso 4: carátula ---
   const [grids, setGrids] = useState<ArtImage[] | null>(null);
-  const [chosenGrid, setChosenGrid] = useState<string | null>(null);
+  // La carátula elegida, con su miniatura: la estantería usa la pequeña.
+  const [chosenGrid, setChosenGrid] = useState<{ url: string; thumb: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Búsqueda con freno: no se dispara en cada tecla.
@@ -96,7 +97,7 @@ export function AddGameWizard({
     try {
       const detail = await api.candidate(result.sgdbId);
       setCandidate(detail);
-      setChosenGrid(detail.art.grid);
+      setChosenGrid(detail.art.grid ? { url: detail.art.grid, thumb: detail.art.gridThumb ?? detail.art.grid } : null);
       // Si sólo salió en una consola, no tiene sentido preguntar.
       const only = detail.platforms.candidates;
       if (only.length === 1) setPlatform(only[0].slug);
@@ -133,7 +134,7 @@ export function AddGameWizard({
         review,
         beatenAt: beatenAt || null,
         favorite,
-        art: { ...candidate.art, grid: chosenGrid },
+        art: { ...candidate.art, grid: chosenGrid?.url ?? null, gridThumb: chosenGrid?.thumb ?? null },
         sources: {
           steamgriddbId: candidate.game.sgdbId,
           steamAppId: candidate.game.steamAppId,
@@ -402,8 +403,8 @@ export function AddGameWizard({
                     key={image.url}
                     type="button"
                     className="result"
-                    onClick={() => setChosenGrid(image.url)}
-                    style={chosenGrid === image.url ? { boxShadow: 'var(--halo)', borderColor: 'var(--accent)' } : undefined}
+                    onClick={() => setChosenGrid({ url: image.url, thumb: image.thumb })}
+                    style={chosenGrid?.url === image.url ? { boxShadow: 'var(--halo)', borderColor: 'var(--accent)' } : undefined}
                   >
                     <div className="result__art">
                       <img src={image.thumb} alt="" loading="lazy" />

@@ -1,5 +1,5 @@
 import express from 'express';
-import { CREDENTIALS, getSafeSettings, getProviderStatus } from '../config.js';
+import { CREDENTIALS, PREFERENCIAS, getSafeSettings, getProviderStatus } from '../config.js';
 import { writeSettings } from '../store.js';
 import * as steam from '../providers/steam.js';
 import * as ra from '../providers/retroachievements.js';
@@ -25,6 +25,16 @@ settingsRouter.put('/', async (req, res, next) => {
       const value = req.body[key];
       // Cadena vacía = "borra esta credencial y vuelve a lo que haya en .env".
       patch[key] = typeof value === 'string' ? value.trim() : '';
+    }
+    for (const { key, tipo, max } of PREFERENCIAS) {
+      if (!(key in req.body)) continue;
+      if (tipo === 'numero') {
+        const n = Math.floor(Number(req.body[key]));
+        // 0 y lo que no sea un número borran la preferencia.
+        patch[key] = Number.isFinite(n) && n > 0 ? String(Math.min(n, max)) : '';
+      } else {
+        patch[key] = String(req.body[key] ?? '').trim().slice(0, 200);
+      }
     }
     await writeSettings(patch);
     res.json(await getSafeSettings());
@@ -75,6 +85,15 @@ settingsRouter.post('/test/:provider', async (req, res, next) => {
     res.json({ ok: true, message: await test() });
   } catch (err) {
     if (err?.status && err.status < 500) return res.status(200).json({ ok: false, message: err.message });
+    next(err);
+  }
+});
+
+/** Sólo las preferencias: es lo que la estantería necesita en cada carga. */
+settingsRouter.get('/preferences', async (_req, res, next) => {
+  try {
+    res.json((await getSafeSettings()).preferences);
+  } catch (err) {
     next(err);
   }
 });

@@ -94,14 +94,16 @@ function parseText(value, max, label) {
   return text;
 }
 
-const ART_KEYS = ['grid', 'hero', 'logo', 'icon'];
+// `gridThumb` no es una imagen que elijas: es la versión pequeña de `grid`,
+// para que la estantería no se descargue carátulas de 600×900 a 140 px.
+const ART_KEYS = ['grid', 'gridThumb', 'hero', 'logo', 'icon'];
 
 const parseUrl = (value) => (typeof value === 'string' && /^https?:\/\//.test(value) ? value : null);
 
 /** Juego de imágenes completo, con hueco para las cuatro. Para dar de alta. */
 function parseArt(value) {
   /** @type {Record<string, string|null>} */
-  const art = { grid: null, hero: null, logo: null, icon: null };
+  const art = { grid: null, gridThumb: null, hero: null, logo: null, icon: null };
   if (!value || typeof value !== 'object') return art;
   for (const key of ART_KEYS) art[key] = parseUrl(value[key]);
   return art;
@@ -197,6 +199,9 @@ export function parseReplays(value, plataformaBase) {
     .map((entrada) => ({
       year: parseYear(entrada?.year),
       date: parseDate(entrada?.date),
+      // Cómo fue esa vez. La reseña del juego es de él entero; esto es de esta
+      // partida, que con tres rejugadas es lo que de verdad quieres apuntar.
+      note: parseText(entrada?.note, 2000, 'La nota de la partida'),
       // En qué versión fue esta partida. Lo de antes de que existieran las
       // versiones cae en la principal, que es donde estaba.
       platform: isPlatform(entrada?.platform) ? entrada.platform : plataformaBase ?? null,
@@ -262,6 +267,7 @@ export function buildGame(body) {
     rating: parseRating(body?.rating),
     favorite: Boolean(body?.favorite),
     beatenAt: parseDate(body?.beatenAt),
+    beatenNote: parseText(body?.beatenNote, 2000, 'La nota de la partida'),
     replays: parseReplays(body?.replays, platform),
     replayingOn: null,
     art: parseArt(body?.art),
@@ -354,6 +360,7 @@ export function applyPatch(game, patch) {
   if ('rating' in patch) game.rating = parseRating(patch.rating);
   if ('favorite' in patch) game.favorite = Boolean(patch.favorite);
   if ('beatenAt' in patch) game.beatenAt = parseDate(patch.beatenAt);
+  if ('beatenNote' in patch) game.beatenNote = parseText(patch.beatenNote, 2000, 'La nota de la partida');
   if ('replays' in patch) game.replays = parseReplays(patch.replays, game.platform);
   if ('replayingOn' in patch) ponerRejugando(game, patch.replayingOn);
   if ('art' in patch) mergeArt(game.art, patch.art);
@@ -444,6 +451,7 @@ export function hydrateGame(game) {
   if (game.status !== 'beaten' || !existentes.has(game.replayingOn)) game.replayingOn = null;
 
   game.review ??= '';
+  game.beatenNote ??= '';
   game.favorite = Boolean(game.favorite);
   return game;
 }

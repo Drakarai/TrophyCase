@@ -53,10 +53,15 @@ esquina.
   en qué plataforma, así que sus logros de esa versión se pueden ir
   sincronizando mientras juegas. Al apuntar que te lo has vuelto a pasar, la
   partida se guarda ahí y la rejugada se da por cerrada sola.
+- **Objetivo del año.** Te propones cuántos juegos quieres pasarte y sale una
+  barra arriba de la estantería, con una marca de por dónde tocaría ir a estas
+  alturas del año. Se pone (o se quita) en Ajustes.
 - **Nota de 0 a 5 estrellas, con medias.** Pulsa la mitad izquierda de una
   estrella para media, la derecha para entera. Volver a pulsar la misma nota la
   quita.
-- **Tu opinión, opcional.** Campo de texto libre que se guarda solo.
+- **Tu opinión, opcional.** Campo de texto libre que se guarda solo. Y, aparte,
+  **cada vez que te lo pasas puede llevar su propia nota**: la reseña es del
+  juego entero, la nota es de esa partida («en difícil», «con el amigo»).
 - **Un juego, varias plataformas.** Si te pasaste Mega Man 11 en PS4 y luego lo
   rejugaste en Steam, no son dos fichas: es el mismo juego con **dos
   versiones**, cada una con su lista de logros y su propio progreso. En la
@@ -81,6 +86,11 @@ esquina.
 
   La lista es de marcar y desmarcar: pinchas un trofeo y cambia de estado, y
   cada plataforma lleva la suya.
+- **Cazador de platinos.** Una pantalla con lo que te falta para completar cada
+  juego, ordenado por lo cerca que estás, y dentro de cada uno los trofeos que
+  más gente tiene arriba —que suelen ser los más fáciles de rematar—. Se filtra
+  por «a uno», «a tres o menos» o todo. Es la respuesta a «¿qué puedo terminar
+  hoy?» sin abrir fichas de una en una.
 - **Estadísticas y resumen del año.** El balance general, y eligiendo un año
   concreto, su resumen: mosaico con las carátulas de todo lo que te pasaste,
   cuántos, nota media, el mejor con su reseña y el reparto por consola.
@@ -269,6 +279,12 @@ y compañía. En la práctica eso significa dos cosas:
 
 Sólo se lee: la app pide tus trofeos y nada más. El NPSSO se guarda como las
 demás credenciales y nunca se devuelve en claro por la API.
+
+**Miniaturas de las carátulas:** la estantería pinta las carátulas a unos
+140 px de ancho, así que se guarda también la miniatura de cada una y es la que
+se descarga ahí; la grande se deja para la ficha. En el móvil se nota mucho al
+desplazar. Los juegos añadidos antes de esto siguen usando la grande: en
+Ajustes hay un botón que les busca la suya, y se puede repetir si quedan.
 
 **Sobre los logros de Steam:** para que Steam deje leer cuáles tienes
 desbloqueados, tu perfil debe tener «Detalles del juego» en público.

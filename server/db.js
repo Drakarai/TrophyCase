@@ -71,6 +71,7 @@ const TABLAS = [
      rating              REAL,
      favorite            INTEGER NOT NULL DEFAULT 0,
      beaten_at           TEXT,
+     beaten_note         TEXT NOT NULL DEFAULT '',
      replays             TEXT NOT NULL DEFAULT '[]',
      replaying_on        TEXT,
      art                 TEXT NOT NULL DEFAULT '{}',
@@ -123,6 +124,10 @@ const COLUMNAS_NUEVAS = [
   { tabla: 'games', columna: 'versions', definicion: "TEXT NOT NULL DEFAULT '[]'" },
   // En qué plataforma lo estás rejugando ahora mismo, si lo estás haciendo.
   { tabla: 'games', columna: 'replaying_on', definicion: 'TEXT' },
+  // Cómo fue la PRIMERA vez que te lo pasaste. Las siguientes llevan la suya
+  // dentro de `replays`; ésta vive aquí porque la primera partida siempre ha
+  // vivido en el propio juego (`year` / `beaten_at`).
+  { tabla: 'games', columna: 'beaten_note', definicion: "TEXT NOT NULL DEFAULT ''" },
   // A qué versión pertenece cada trofeo. Vacío en lo de antes: se rellena al
   // leerlo con la plataforma del juego, que era la única que había.
   { tabla: 'trophies', columna: 'platform', definicion: 'TEXT' },

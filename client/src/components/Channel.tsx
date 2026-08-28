@@ -56,7 +56,10 @@ export function Channel({
     >
       <div className="channel__screen">
         {game.art.grid ? (
-          <img src={game.art.grid} alt="" loading="lazy" />
+          // La miniatura, no la carátula entera: aquí mide 140 px de ancho y la
+          // grande son 600×900. Los juegos de antes de que se guardaran las
+          // miniaturas siguen tirando de la grande.
+          <img src={game.art.gridThumb ?? game.art.grid} alt="" loading="lazy" decoding="async" />
         ) : (
           <span className="channel__fallback">{game.title}</span>
         )}

@@ -3,6 +3,7 @@ import * as store from '../store.js';
 import * as steam from '../providers/steam.js';
 import * as ra from '../providers/retroachievements.js';
 import * as psn from '../providers/playstation.js';
+import * as sgdb from '../providers/steamgriddb.js';
 import { buildGame, applyPatch, buildTrophy, hydrateGame, ValidationError } from '../model.js';
 import { isPlatform, platformName, trophySourceFor } from '../platforms.js';
 
@@ -151,7 +152,9 @@ libraryRouter.post('/games/:id/replays', async (req, res, next) => {
       if (!game.versions.some((v) => v.platform === donde)) {
         applyPatch(game, { versions: [...game.versions, { platform: donde }] });
       }
-      applyPatch(game, { replays: [...game.replays, { year, date, platform: donde }] });
+      applyPatch(game, {
+        replays: [...game.replays, { year, date, platform: donde, note: cuerpo.note }],
+      });
       // Apuntar la partida es darla por terminada: ya no la estás rejugando.
       if (game.replayingOn === donde) applyPatch(game, { replayingOn: null });
     });
@@ -173,6 +176,122 @@ libraryRouter.delete('/games/:id/replays/:indice', async (req, res, next) => {
     });
     if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     res.json({ game: { ...summarise(updated), trophies: updated.trophies } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Cazador de platinos ---------------------------------------------------
+
+/**
+ * Lo que te falta para completar cada versión, ordenado por lo cerca que
+ * estás.
+ *
+ * Es la pregunta que uno se hace de verdad —«¿qué puedo rematar hoy?»— y que
+ * no se puede responder abriendo fichas de una en una. Sólo salen las que
+ * tienen trofeos y algo pendiente; las que están al 100% ya no son caza.
+ */
+const CAZA_MAX_TROFEOS = 8;
+
+libraryRouter.get('/games/trophies/pending', async (req, res, next) => {
+  try {
+    // Cuántos pueden faltar como mucho para que cuente como «casi hecho».
+    const tope = Number(req.query.max) > 0 ? Math.min(Number(req.query.max), 99) : 99;
+    const juegos = (await store.listGames()).map(hydrateGame);
+
+    const objetivos = [];
+    for (const game of juegos) {
+      for (const version of game.versions) {
+        const suyos = game.trophies.filter((t) => t.platform === version.platform);
+        if (suyos.length === 0) continue;
+        const faltan = suyos.filter((t) => !t.unlocked);
+        if (faltan.length === 0 || faltan.length > tope) continue;
+
+        objetivos.push({
+          gameId: game.id,
+          title: game.title,
+          art: game.art,
+          platform: version.platform,
+          platformName: platformName(version.platform),
+          total: suyos.length,
+          unlocked: suyos.length - faltan.length,
+          percent: Math.round(((suyos.length - faltan.length) / suyos.length) * 100),
+          // Los más comunes primero: son los que se rematan antes.
+          trophies: [...faltan]
+            .sort((a, b) => (b.rarity ?? -1) - (a.rarity ?? -1) || a.order - b.order)
+            .slice(0, CAZA_MAX_TROFEOS)
+            .map(({ id, name, description, icon, iconLocked, rarity, tier, hidden, source }) => ({
+              id,
+              name,
+              description,
+              icon,
+              iconLocked,
+              rarity,
+              tier,
+              hidden,
+              source,
+            })),
+        });
+      }
+    }
+
+    // Lo que está a un trofeo, arriba del todo; a igualdad, lo más avanzado.
+    objetivos.sort((a, b) => a.total - a.unlocked - (b.total - b.unlocked) || b.percent - a.percent);
+    res.json({ objetivos });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Miniaturas ------------------------------------------------------------
+
+/**
+ * Rellena las miniaturas de las carátulas que se guardaron antes de que se
+ * guardaran también en pequeño.
+ *
+ * La estantería pinta la carátula a 140 px de ancho; sin miniatura se descarga
+ * la de 600×900 para eso, que en el móvil son megas tirados. Se busca la
+ * miniatura por la URL de la carátula que tengas puesta, no deduciéndola del
+ * nombre del fichero: si te habías quedado con una que no era la primera,
+ * deducir te daría la de otra imagen.
+ */
+const MINIATURAS_POR_TANDA = 40;
+
+libraryRouter.post('/games/art/thumbs', async (_req, res, next) => {
+  try {
+    const todos = (await store.listGames()).map(hydrateGame);
+    const pendientes = todos
+      .filter((g) => g.art.grid && !g.art.gridThumb && g.sources.steamgriddbId)
+      .slice(0, MINIATURAS_POR_TANDA);
+
+    let hechas = 0;
+    const avisos = [];
+    for (let i = 0; i < pendientes.length; i += 4) {
+      await Promise.all(
+        pendientes.slice(i, i + 4).map(async (game) => {
+          try {
+            const thumb = await sgdb.thumbDe(game.sources.steamgriddbId, game.art.grid);
+            if (!thumb) return;
+            await store.updateGame(game.id, (g) => {
+              hydrateGame(g);
+              g.art.gridThumb = thumb;
+            });
+            hechas += 1;
+          } catch (err) {
+            avisos.push(`${game.title}: ${err.message}`);
+          }
+        }),
+      );
+    }
+
+    const sinMiniatura = todos.filter((g) => g.art.grid && !g.art.gridThumb && g.sources.steamgriddbId).length;
+    res.json({
+      hechas,
+      // Lo que queda para otra tanda: la biblioteca puede ser más larga que el
+      // tiempo que da el alojamiento para una sola petición.
+      quedan: Math.max(sinMiniatura - hechas, 0),
+      avisos: avisos.slice(0, 3),
+    });
   } catch (err) {
     next(err);
   }

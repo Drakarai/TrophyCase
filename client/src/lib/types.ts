@@ -1,5 +1,9 @@
 export type ArtType = 'grid' | 'hero' | 'logo' | 'icon';
-export type Art = Record<ArtType, string | null>;
+/**
+ * `gridThumb` no se elige: es la versión pequeña de `grid`, y es la que pinta
+ * la estantería. La grande se deja para la ficha.
+ */
+export type Art = Record<ArtType | 'gridThumb', string | null>;
 
 export type TrophySource = 'steam' | 'retroachievements' | 'playstation' | 'manual';
 
@@ -75,6 +79,8 @@ export interface Replay {
   date: string | null;
   /** En qué versión del juego fue esta partida. */
   platform: string;
+  /** Cómo fue esta vez. Aparte de la reseña, que es del juego entero. */
+  note: string;
 }
 
 export interface Game {
@@ -91,6 +97,8 @@ export interface Game {
   rating: number | null;
   favorite: boolean;
   beatenAt: string | null;
+  /** Cómo fue la primera vez; las siguientes llevan la suya en `replays`. */
+  beatenNote: string;
   replays: Replay[];
   /**
    * En qué plataforma lo estás rejugando ahora mismo, o `null`. Sigue contando
@@ -169,6 +177,22 @@ export interface CandidateDetail {
   };
 }
 
+/** Una versión de un juego a la que le falta poco, para el cazador de platinos. */
+export interface Objetivo {
+  gameId: string;
+  title: string;
+  art: Art;
+  platform: string;
+  platformName: string;
+  total: number;
+  unlocked: number;
+  percent: number;
+  /** Los que faltan, los más comunes primero. Vienen recortados. */
+  trophies: Array<
+    Pick<Trophy, 'id' | 'name' | 'description' | 'icon' | 'iconLocked' | 'rarity' | 'tier' | 'hidden' | 'source'>
+  >;
+}
+
 export interface SyncAllResult {
   revisados: number;
   omitidos: number;
@@ -202,5 +226,7 @@ export interface ProviderStatus {
 
 export interface SettingsView {
   credentials: Record<string, string | boolean>;
+  /** Cosas tuyas, no credenciales: viajan en claro. */
+  preferences: { objetivoAnual: number };
   providers: ProviderStatus;
 }

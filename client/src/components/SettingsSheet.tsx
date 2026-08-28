@@ -91,21 +91,37 @@ export function SettingsSheet({
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
+  const [miniaturas, setMiniaturas] = useState<'trabajando' | null>(null);
+  // Vacío = sin objetivo. Se guarda con el resto al darle a Guardar.
+  const [objetivo, setObjetivo] = useState('');
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; message: string }>>({});
   const [currentPassword, setCurrentPassword] = useState('');
   const [nextPassword, setNextPassword] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api.settings().then(setView).catch((err: ApiError) => notify(err.message, 'bad'));
+    api
+      .settings()
+      .then((datos) => {
+        setView(datos);
+        setObjetivo(datos.preferences.objetivoAnual > 0 ? String(datos.preferences.objetivoAnual) : '');
+      })
+      .catch((err: ApiError) => notify(err.message, 'bad'));
   }, [notify]);
+
+  // El objetivo vive en su propio estado, así que tocarlo también cuenta como
+  // un cambio pendiente de guardar.
+  const objetivoGuardado = view ? (view.preferences.objetivoAnual > 0 ? String(view.preferences.objetivoAnual) : '') : '';
+  const hayCambios = Object.keys(values).length > 0 || objetivo !== objetivoGuardado;
 
   async function save() {
     setSaving(true);
     try {
       // Sólo se mandan los campos que has tocado: así una clave enmascarada
       // no puede sobrescribir a la de verdad.
-      setView(await api.saveSettings(values));
+      const guardado = await api.saveSettings({ ...values, objetivoAnual: Number(objetivo) || 0 });
+      setView(guardado);
+      setObjetivo(guardado.preferences.objetivoAnual > 0 ? String(guardado.preferences.objetivoAnual) : '');
       setValues({});
       onSaved();
       notify('Ajustes guardados.', 'good');
@@ -205,6 +221,67 @@ export function SettingsSheet({
             );
           })}
 
+        {view && (
+          <div className="card" style={{ marginTop: 18 }}>
+            <div className="card__title">Objetivo del año</div>
+            <p className="setting__help" style={{ marginBottom: 10 }}>
+              Cuántos juegos quieres pasarte este año. Sale como una barra arriba de la estantería, con una marca de
+              por dónde tocaría ir a estas alturas. Déjalo en blanco o en 0 para no tener objetivo.
+            </p>
+            <div className="row">
+              <div className="field" style={{ maxWidth: 140 }}>
+                <span>🎯</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={objetivo}
+                  placeholder="sin objetivo"
+                  onChange={(event) => setObjetivo(event.target.value)}
+                />
+              </div>
+              <span className="muted">juegos al año</span>
+            </div>
+          </div>
+        )}
+
+        <div className="card" style={{ marginTop: 18 }}>
+          <div className="card__title">Miniaturas de las carátulas</div>
+          <p className="setting__help" style={{ marginBottom: 10 }}>
+            La estantería pinta las carátulas pequeñas, así que se guarda también una miniatura de cada una: en el
+            móvil se nota mucho al desplazar. Los juegos que añadiste antes siguen usando la carátula grande; esto
+            les busca la suya. Se puede repetir si quedan.
+          </p>
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={miniaturas === 'trabajando'}
+              onClick={() => {
+                setMiniaturas('trabajando');
+                api
+                  .fillThumbs()
+                  .then((r) => {
+                    setMiniaturas(null);
+                    for (const aviso of r.avisos) notify(aviso, 'bad');
+                    notify(
+                      r.hechas === 0 && r.quedan === 0
+                        ? 'Todas las carátulas tenían ya su miniatura.'
+                        : `${r.hechas} miniaturas traídas${r.quedan > 0 ? `, quedan ${r.quedan}: dale otra vez.` : '.'}`,
+                      'good',
+                    );
+                  })
+                  .catch((err: ApiError) => {
+                    setMiniaturas(null);
+                    notify(err.message, 'bad');
+                  });
+              }}
+            >
+              {miniaturas === 'trabajando' ? <span className="spinner" /> : '🖼️'} Traer las que falten
+            </button>
+          </div>
+        </div>
+
         <div className="card" style={{ marginTop: 18 }}>
           <div className="card__title">Tu cuenta</div>
           <p className="muted" style={{ marginBottom: 10 }}>
@@ -291,7 +368,7 @@ export function SettingsSheet({
           type="button"
           className="btn btn--primary"
           onClick={() => void save()}
-          disabled={saving || Object.keys(values).length === 0}
+          disabled={saving || !hayCambios}
         >
           {saving ? <span className="spinner" /> : '💾'} Guardar
         </button>

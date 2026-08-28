@@ -19,6 +19,8 @@ interface Partida {
   date: string | null;
   /** En qué plataforma fue esta vez. */
   platform: string;
+  /** Cómo fue. Vacío casi siempre. */
+  note: string;
   /**
    * Posición dentro de `game.replays`, o `null` si es la que vive en el propio
    * juego (`year` / `beatenAt`). Hace falta para saber a cuál afecta un cambio.
@@ -70,15 +72,17 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
   const [anio, setAnio] = useState<number | null>(new Date().getFullYear());
   const [dia, setDia] = useState('');
   const [donde, setDonde] = useState(game.platform);
+  const [nota, setNota] = useState('');
   const [eligiendoConsola, setEligiendoConsola] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
   const partidas: Partida[] = [
-    { year: game.year, date: game.beatenAt, platform: game.platform, indice: null },
+    { year: game.year, date: game.beatenAt, platform: game.platform, note: game.beatenNote ?? '', indice: null },
     ...game.replays.map((replay, indice) => ({
       year: replay.year,
       date: replay.date,
       platform: replay.platform ?? game.platform,
+      note: replay.note ?? '',
       indice,
     })),
   ].sort(compararPartidas);
@@ -92,6 +96,7 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
     setDia('');
     setAnio(new Date().getFullYear());
     setEligiendoConsola(false);
+    setNota('');
   };
 
   function abrirNueva() {
@@ -101,6 +106,7 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
     // normal es rejugarlo donde ya lo tienes.
     setDonde(game.replayingOn ?? game.platform);
     setEligiendoConsola(false);
+    setNota('');
     setFormulario({ modo: 'nueva' });
   }
 
@@ -109,6 +115,7 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
     setDia(partida.date ?? '');
     setDonde(partida.platform);
     setEligiendoConsola(false);
+    setNota(partida.note);
     setFormulario({ modo: 'editar', partida });
   }
 
@@ -120,14 +127,16 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
 
     const peticion =
       formulario.modo === 'nueva'
-        ? api.addReplay(game.id, { year: anio, date: fecha, platform: donde })
+        ? api.addReplay(game.id, { year: anio, date: fecha, platform: donde, note: nota })
         : formulario.partida.indice === null
           ? // La primera vez es la de la versión principal: su plataforma se
             // cambia desde «Datos», no desde aquí.
-            api.updateGame(game.id, { year: anio, beatenAt: fecha })
+            api.updateGame(game.id, { year: anio, beatenAt: fecha, beatenNote: nota })
           : api.updateGame(game.id, {
               replays: game.replays.map((replay, i) =>
-                i === formulario.partida.indice ? { year: anio, date: fecha, platform: donde } : replay,
+                i === formulario.partida.indice
+                  ? { year: anio, date: fecha, platform: donde, note: nota }
+                  : replay,
               ),
             });
 
@@ -188,6 +197,7 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
                 ✕
               </button>
             )}
+            {partida.note && <p className="veces__nota">{partida.note}</p>}
           </li>
         ))}
       </ol>
@@ -313,6 +323,19 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
             </div>
           )}
 
+          <label className="setting" style={{ marginTop: 12, marginBottom: 0 }}>
+            <span className="setting__label">
+              Cómo fue esta vez <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>(opcional)</span>
+            </span>
+            <textarea
+              className="veces__campo"
+              rows={2}
+              value={nota}
+              placeholder="En difícil, sin morir, con el amigo…"
+              onChange={(event) => setNota(event.target.value)}
+            />
+          </label>
+
           <button
             type="button"
             className="chip"
@@ -343,7 +366,8 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
       )}
 
       <p className="muted" style={{ marginTop: 8 }}>
-        Cada vez aparece en su año y en su plataforma dentro de la estantería. Si apuntas o corriges una y queda
+        Cada una puede llevar su propia nota, aparte de tu opinión del juego. Cada vez aparece en su año y en su
+        plataforma dentro de la estantería. Si apuntas o corriges una y queda
         anterior a las que ya había, se recolocan solas. Rejugarlo en otra plataforma le da su propia lista de logros.
       </p>
     </div>

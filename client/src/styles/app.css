@@ -244,9 +244,11 @@ a {
   bottom: 0;
   z-index: 45;
   height: 84px;
-  display: flex;
+  /* Tres columnas para que el botón de añadir caiga siempre en el centro
+     exacto —sobre su ranura— aunque a un lado haya más botones que al otro. */
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: center;
   gap: 20px;
   background: var(--chrome);
   border-top: 1px solid var(--chrome-border);
@@ -266,6 +268,20 @@ a {
   background: var(--chrome);
   border: 1px solid var(--chrome-border);
   border-bottom: none;
+}
+
+.dock__grupo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.dock__grupo--izq {
+  justify-content: flex-end;
+}
+
+.dock__grupo--der {
+  justify-content: flex-start;
 }
 
 .dock__main {
@@ -791,6 +807,224 @@ a {
 
 .sheet__body {
   padding: 20px;
+}
+
+/* Cazador de platinos: lo que te falta para completar cada juego. */
+.caza {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.caza__juego {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.caza__cabeza {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.caza__cara {
+  width: 46px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.caza__cara--vacia {
+  display: grid;
+  place-items: center;
+  background: var(--tile-bg);
+  font-size: 20px;
+}
+
+.caza__quien {
+  flex: 1;
+  min-width: 0;
+}
+
+.caza__titulo {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.caza__titulo:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.caza__pie {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* Cuántos faltan, que es por lo que está ordenada la lista. */
+.caza__faltan {
+  display: grid;
+  place-items: center;
+  min-width: 52px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--tile-bg);
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+  line-height: 1.2;
+}
+
+.caza__faltan b {
+  font-size: 20px;
+  color: var(--text);
+}
+
+.caza__faltan--uno {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.caza__faltan--uno b {
+  color: var(--accent-text);
+}
+
+.caza__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.caza__lista li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.caza__lista li:first-child {
+  border-top: none;
+}
+
+.caza__lista img,
+.caza__sinicono {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--tile-bg);
+}
+
+.caza__texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.caza__texto span {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caza__rareza {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.caza__mas {
+  color: var(--text-faint);
+  font-size: 12px;
+  justify-content: center;
+}
+
+/* El objetivo del año, arriba de la estantería. */
+.objetivo {
+  margin-bottom: 18px;
+  padding: 13px 15px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.objetivo--cumplido {
+  border-color: var(--good);
+}
+
+.objetivo__cabeza {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.objetivo__titulo {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.objetivo__cuenta {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.objetivo__cuenta b {
+  font-size: 17px;
+  color: var(--text);
+}
+
+.objetivo__barra {
+  position: relative;
+  overflow: visible;
+}
+
+/* Por dónde deberías ir a estas alturas del año. */
+.objetivo__marca {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--text-faint);
+  opacity: 0.7;
+}
+
+.objetivo__pie {
+  margin: 7px 0 0;
+  font-size: 12.5px;
+  color: var(--text-faint);
 }
 
 /* El aviso de «esto lo tienes entre manos ahora mismo» dentro de la lista de
@@ -2307,6 +2541,8 @@ a {
 .veces li {
   display: flex;
   align-items: center;
+  /* La nota de la partida va debajo, ocupando la fila entera. */
+  flex-wrap: wrap;
   gap: 10px;
   padding: 7px 11px;
   border-radius: var(--radius-sm);
@@ -2325,6 +2561,37 @@ a {
   flex: 1;
   color: var(--text-soft);
   font-family: var(--font-ui);
+}
+
+/* Cómo fue esa vez concreta, aparte de tu opinión del juego entero. */
+.veces__nota {
+  flex-basis: 100%;
+  margin: 2px 0 1px;
+  padding-left: 36px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+  white-space: pre-wrap;
+}
+
+.veces__campo {
+  width: 100%;
+  min-height: 56px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.veces__campo:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--halo);
 }
 
 /* Los juegos sin año van al final de la estantería y se distinguen del resto:

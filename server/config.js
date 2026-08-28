@@ -49,6 +49,15 @@ export const CREDENTIALS = [
   { key: 'igdbClientSecret', env: 'IGDB_CLIENT_SECRET', secret: true },
 ];
 
+/**
+ * Preferencias tuyas, no credenciales: no vienen del entorno ni se enmascaran,
+ * y viajan al navegador tal cual.
+ */
+export const PREFERENCIAS = [
+  // Cuántos juegos quieres pasarte este año. 0 o vacío = sin objetivo.
+  { key: 'objetivoAnual', tipo: 'numero', max: 999 },
+];
+
 /** @returns {Promise<Record<string, string>>} */
 export async function getCredentials() {
   const stored = await readSettings();
@@ -88,7 +97,13 @@ export async function getSafeSettings() {
     out[key] = secret ? maskSecret(value) : value;
     out[`${key}FromEnv`] = !stored[key] && Boolean(process.env[env]);
   }
-  return { credentials: out, providers: await getProviderStatus() };
+  /** @type {Record<string, unknown>} */
+  const prefs = {};
+  for (const { key, tipo } of PREFERENCIAS) {
+    const bruto = stored[key];
+    prefs[key] = tipo === 'numero' ? Number(bruto) || 0 : (bruto ?? '');
+  }
+  return { credentials: out, preferences: prefs, providers: await getProviderStatus() };
 }
 
 /** @param {string} value */

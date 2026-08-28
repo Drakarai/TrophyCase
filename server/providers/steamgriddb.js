@@ -145,15 +145,40 @@ export async function getGridThumb(sgdbId) {
  * @param {number} sgdbId
  */
 export async function getDefaultArt(sgdbId) {
-  const results = await Promise.all(
+  /** @type {Record<string, string|null>} */
+  const art = {};
+  await Promise.all(
     ART_TYPES.map(async (type) => {
       try {
-        const art = await getArt(sgdbId, type);
-        return /** @type {const} */ ([type, art[0]?.url ?? null]);
+        const [primera] = await getArt(sgdbId, type);
+        art[type] = primera?.url ?? null;
+        // La estantería enseña la carátula a 140 px de ancho: bajarse la de
+        // 600×900 para eso son megas tirados en el móvil.
+        if (type === 'grid') art.gridThumb = primera?.thumb ?? null;
       } catch {
-        return /** @type {const} */ ([type, null]);
+        art[type] = null;
       }
     }),
   );
-  return Object.fromEntries(results);
+  return art;
+}
+
+/**
+ * La miniatura que corresponde a una carátula concreta ya elegida.
+ *
+ * Se busca por URL en el catálogo del juego en vez de deducirla del nombre del
+ * fichero: si te habías quedado con una carátula que no es la primera, deducir
+ * te daría la miniatura de otra imagen distinta.
+ *
+ * @param {number} sgdbId @param {string} url
+ * @returns {Promise<string|null>}
+ */
+export async function thumbDe(sgdbId, url) {
+  for (let page = 0; page < 2; page += 1) {
+    const imagenes = await getArt(sgdbId, 'grid', page);
+    const encontrada = imagenes.find((img) => img.url === url);
+    if (encontrada) return encontrada.thumb;
+    if (imagenes.length === 0) break;
+  }
+  return null;
 }

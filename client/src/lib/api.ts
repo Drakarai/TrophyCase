@@ -5,6 +5,7 @@ import type {
   Game,
   GameDetail,
   Platform,
+  Objetivo,
   ProviderStatus,
   PsnMatch,
   RaMatch,
@@ -97,10 +98,17 @@ export const api = {
   // `year: null` significa «no me acuerdo»; omitir la clave significa «hoy».
   // `platform` dice en qué versión fue esta partida; si es una plataforma
   // nueva, el servidor crea su versión (con su propia pestaña de trofeos).
-  addReplay: (id: string, body: { year?: number | null; date?: string | null; platform?: string } = {}) =>
+  addReplay: (
+    id: string,
+    body: { year?: number | null; date?: string | null; platform?: string; note?: string } = {},
+  ) =>
     request<{ game: GameDetail }>(`/games/${id}/replays`, { method: 'POST', body: json(body) }).then((r) => r.game),
   deleteReplay: (id: string, indice: number) =>
     request<{ game: GameDetail }>(`/games/${id}/replays/${indice}`, { method: 'DELETE' }).then((r) => r.game),
+
+  /** Rellena las miniaturas que falten. Va por tandas: devuelve cuántas quedan. */
+  fillThumbs: () =>
+    request<{ hechas: number; quedan: number; avisos: string[] }>('/games/art/thumbs', { method: 'POST' }),
 
   /** Empezar (o dejar) una rejugada en curso. `null` = ya no lo estoy rejugando. */
   setReplaying: (id: string, platform: string | null) =>
@@ -135,6 +143,9 @@ export const api = {
       body: json(body),
     }),
   syncAllTrophies: () => request<SyncAllResult>('/games/trophies/sync-all', { method: 'POST' }),
+  /** Lo que te falta para completar cada versión, lo más cerca primero. */
+  pendingTrophies: (max?: number) =>
+    request<{ objetivos: Objetivo[] }>(`/games/trophies/pending${max ? `?max=${max}` : ''}`).then((r) => r.objetivos),
   syncTrophies: (id: string) =>
     request<{ game: GameDetail; changed: number }>(`/games/${id}/trophies/sync`, { method: 'POST' }),
   setTrophy: (id: string, trophyId: string, patch: Record<string, unknown>) =>
@@ -176,11 +187,12 @@ export const api = {
 
   // --- ajustes ---
   settings: () => request<SettingsView>('/settings'),
-  saveSettings: (patch: Record<string, string>) =>
+  saveSettings: (patch: Record<string, string | number>) =>
     request<SettingsView>('/settings', { method: 'PUT', body: json(patch) }),
   testProvider: (provider: string) =>
     request<{ ok: boolean; message: string }>(`/settings/test/${provider}`, { method: 'POST' }),
   providers: () => request<ProviderStatus>('/settings/providers'),
+  preferences: () => request<{ objetivoAnual: number }>('/settings/preferences'),
 
   // --- copia de seguridad ---
   exportUrl: '/api/export',

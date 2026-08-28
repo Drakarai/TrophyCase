@@ -231,9 +231,13 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
               <ArtPicker
                 sgdbId={game.sources.steamgriddbId}
                 type={changingArt}
-                onPick={(url) => {
+                onPick={(url, thumb) => {
                   setChangingArt(null);
-                  void patch({ art: { [changingArt]: url } });
+                  // Al cambiar la carátula se guarda también su miniatura, que
+                  // es la que se pinta en la estantería.
+                  void patch({
+                    art: changingArt === 'grid' ? { grid: url, gridThumb: thumb } : { [changingArt]: url },
+                  });
                 }}
                 onCancel={() => setChangingArt(null)}
                 notify={notify}
@@ -380,7 +384,7 @@ function ArtPicker({
 }: {
   sgdbId: number;
   type: ArtType;
-  onPick: (url: string) => void;
+  onPick: (url: string, thumb: string) => void;
   onCancel: () => void;
   notify: Notify;
 }) {
@@ -408,7 +412,7 @@ function ArtPicker({
       {images && images.length > 0 && (
         <div className="results" style={{ maxHeight: 260 }}>
           {images.slice(0, 24).map((image) => (
-            <button key={image.url} type="button" className="result" onClick={() => onPick(image.url)}>
+            <button key={image.url} type="button" className="result" onClick={() => onPick(image.url, image.thumb)}>
               <div className="result__art" style={type === 'grid' ? undefined : { aspectRatio: '16 / 9' }}>
                 <img src={image.thumb} alt="" loading="lazy" />
               </div>

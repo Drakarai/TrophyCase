@@ -13,6 +13,7 @@ import {
 import type { Game, GameDetail, Platform, ProviderStatus } from './lib/types';
 import { AccionesRapidas } from './components/AccionesRapidas';
 import { AddGameWizard } from './components/AddGameWizard';
+import { CazaSheet } from './components/CazaSheet';
 import { AuthGate } from './components/AuthGate';
 import { Channel } from './components/Channel';
 import { GameSheet } from './components/GameSheet';
@@ -24,7 +25,7 @@ type Theme = 'wii' | 'steam';
 type Grouping = 'year' | 'platform';
 /** Los pendientes viven aparte: mezclarlos con lo pasado ahogaría la estantería. */
 type Vista = 'estanteria' | 'pendientes';
-type Overlay = 'add' | 'settings' | 'stats' | null;
+type Overlay = 'add' | 'settings' | 'stats' | 'caza' | null;
 
 /**
  * Rastro de «aquí había sesión». No es una credencial —la de verdad es la
@@ -77,6 +78,8 @@ export function App() {
   const [games, setGames] = useState<Game[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [families, setFamilies] = useState<string[]>([]);
+  // Cuántos juegos te has propuesto pasarte este año. 0 = sin objetivo.
+  const [objetivoAnual, setObjetivoAnual] = useState(0);
   const [providers, setProviders] = useState<ProviderStatus>({
     steamgriddb: false,
     steam: false,
@@ -174,8 +177,10 @@ export function App() {
       setLoading(false);
     }
     try {
-      // Esta no se cachea: sin red simplemente conservamos lo último que había.
-      setProviders(await api.providers());
+      // Estas no se cachean: sin red simplemente conservamos lo último que había.
+      const [estado, prefs] = await Promise.all([api.providers(), api.preferences()]);
+      setProviders(estado);
+      setObjetivoAnual(prefs.objetivoAnual);
     } catch {
       /* se mantiene el estado anterior */
     }
@@ -321,6 +326,22 @@ export function App() {
   }, [games]);
 
   const activeFilters = (yearFilter ? 1 : 0) + (platformFilter ? 1 : 0) + (onlyFavorites ? 1 : 0);
+
+  /**
+   * Cuántas veces te has pasado algo este año. Cuenta partidas, no juegos: si
+   * te pasaste dos veces el mismo, son dos. Y se cuenta sobre la biblioteca
+   * entera, no sobre lo que dejen ver los filtros.
+   */
+  const pasadosEsteAnio = useMemo(() => {
+    const anio = new Date().getFullYear();
+    let cuenta = 0;
+    for (const game of games) {
+      if (game.status !== 'beaten') continue;
+      if (game.year === anio) cuenta += 1;
+      for (const replay of game.replays) if (replay.year === anio) cuenta += 1;
+    }
+    return cuenta;
+  }, [games]);
 
   /** Relee de una vez el progreso de todos los juegos con trofeos enganchados. */
   const sincronizarTodo = useCallback(async () => {
@@ -704,6 +725,10 @@ export function App() {
           </>
         )}
 
+        {vista === 'estanteria' && objetivoAnual > 0 && (
+          <Objetivo hechos={pasadosEsteAnio} meta={objetivoAnual} />
+        )}
+
         {vista === 'estanteria' && jugando.length > 0 && (
           <section className="year playing">
             <div className="year__head" style={{ cursor: 'default' }}>
@@ -847,27 +872,44 @@ export function App() {
       )}
 
       <nav className="dock">
-        <button
-          type="button"
-          className="dock__side"
-          onClick={() => setOverlay('stats')}
-          title="Tus números"
-          aria-pressed={overlay === 'stats'}
-        >
-          📊
-        </button>
+        {/* Los laterales van agrupados para que el botón de añadir se quede
+            centrado sobre su ranura aunque a un lado haya más botones. */}
+        <div className="dock__grupo dock__grupo--izq">
+          <button
+            type="button"
+            className="dock__side"
+            onClick={() => setOverlay('caza')}
+            title="Cazador de platinos: lo que te falta por poco"
+            aria-pressed={overlay === 'caza'}
+          >
+            🏆
+          </button>
+          <button
+            type="button"
+            className="dock__side"
+            onClick={() => setOverlay('stats')}
+            title="Tus números"
+            aria-pressed={overlay === 'stats'}
+          >
+            📊
+          </button>
+        </div>
+
         <button type="button" className="dock__main" onClick={() => setOverlay('add')} title="Añadir un juego">
           +
         </button>
-        <button
-          type="button"
-          className="dock__side"
-          onClick={() => setOverlay('settings')}
-          title="Ajustes"
-          aria-pressed={overlay === 'settings'}
-        >
-          ⚙
-        </button>
+
+        <div className="dock__grupo dock__grupo--der">
+          <button
+            type="button"
+            className="dock__side"
+            onClick={() => setOverlay('settings')}
+            title="Ajustes"
+            aria-pressed={overlay === 'settings'}
+          >
+            ⚙
+          </button>
+        </div>
       </nav>
 
       {overlay === 'add' && (
@@ -895,6 +937,18 @@ export function App() {
             navigator.serviceWorker?.controller?.postMessage({ type: 'clear-private-cache' });
             setAuth({ hasAccount: true, loggedIn: false });
           }}
+          notify={notify}
+        />
+      )}
+
+      {overlay === 'caza' && (
+        <CazaSheet
+          games={games}
+          onOpen={(game) => {
+            setOverlay(null);
+            openDetail(game);
+          }}
+          onClose={() => setOverlay(null)}
           notify={notify}
         />
       )}
@@ -928,5 +982,48 @@ export function App() {
 
       <Toasts toasts={toasts} dismiss={dismiss} />
     </div>
+  );
+}
+
+/** El objetivo del año: cuántos juegos te propusiste pasarte y cuántos llevas. */
+function Objetivo({ hechos, meta }: { hechos: number; meta: number }) {
+  const anio = new Date().getFullYear();
+  const cumplido = hechos >= meta;
+  // Al pasarte de la meta la barra se queda llena en vez de desbordarse.
+  const porcentaje = Math.min(Math.round((hechos / meta) * 100), 100);
+
+  // Cuánto llevas del año, para saber si vas sobrado o a rebufo.
+  const inicio = new Date(anio, 0, 1).getTime();
+  const transcurrido = (Date.now() - inicio) / (new Date(anio + 1, 0, 1).getTime() - inicio);
+  const esperados = meta * transcurrido;
+
+  return (
+    <section className={`objetivo${cumplido ? ' objetivo--cumplido' : ''}`}>
+      <div className="objetivo__cabeza">
+        <span className="objetivo__titulo">
+          {cumplido ? '🎉' : '🎯'} Objetivo de {anio}
+        </span>
+        <span className="objetivo__cuenta">
+          <b>{hechos}</b> de {meta}
+        </span>
+      </div>
+      <div className="progress objetivo__barra">
+        <div
+          className={`progress__fill${cumplido ? ' progress__fill--done' : ''}`}
+          style={{ width: `${porcentaje}%` }}
+        />
+        {/* Dónde deberías ir a estas alturas del año. */}
+        {!cumplido && <span className="objetivo__marca" style={{ left: `${Math.min(transcurrido * 100, 100)}%` }} />}
+      </div>
+      <p className="objetivo__pie">
+        {cumplido
+          ? hechos > meta
+            ? `Te has pasado ${hechos - meta} más de los que te propusiste.`
+            : '¡Cumplido! Puedes subirlo en Ajustes.'
+          : hechos >= esperados
+            ? `Vas bien: a estas alturas del año tocaban ${Math.floor(esperados)}.`
+            : `Te faltan ${meta - hechos}. A estas alturas del año tocaban ${Math.floor(esperados)}.`}
+      </p>
+    </section>
   );
 }
