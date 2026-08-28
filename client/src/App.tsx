@@ -81,6 +81,7 @@ export function App() {
     steam: false,
     steamProgress: false,
     retroachievements: false,
+    playstation: false,
     igdb: false,
   });
   const [loading, setLoading] = useState(true);
@@ -319,7 +320,7 @@ export function App() {
         const resto = resultado.juegos.length > 3 ? ` y ${resultado.juegos.length - 3} más` : '';
         notify(`${resultado.nuevos} trofeos nuevos: ${cabeza}${resto}.`, 'good');
       } else if (resultado.revisados === 0) {
-        notify('Ningún juego tiene trofeos de Steam o RetroAchievements enganchados todavía.');
+        notify('Ningún juego tiene trofeos de Steam, RetroAchievements o PlayStation enganchados todavía.');
       } else {
         notify(`Al día: ${resultado.revisados} juegos revisados, nada nuevo.`, 'good');
       }
@@ -583,7 +584,7 @@ export function App() {
                 ★ Favoritos
               </button>
 
-              {(providers.steamProgress || providers.retroachievements) && (
+              {(providers.steamProgress || providers.retroachievements || providers.playstation) && (
                 <button
                   type="button"
                   className="btn btn--sm"

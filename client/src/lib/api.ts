@@ -6,6 +6,7 @@ import type {
   GameDetail,
   Platform,
   ProviderStatus,
+  PsnMatch,
   RaMatch,
   SearchResult,
   AuthState,
@@ -100,7 +101,17 @@ export const api = {
     request<{ game: GameDetail }>(`/games/${id}/replays/${indice}`, { method: 'DELETE' }).then((r) => r.game),
 
   // --- trofeos ---
-  importTrophies: (id: string, body: { source: TrophySource; appId?: number; gameId?: number; syncProgress?: boolean }) =>
+  importTrophies: (
+    id: string,
+    body: {
+      source: TrophySource;
+      appId?: number;
+      gameId?: number;
+      npCommunicationId?: string;
+      npServiceName?: 'trophy' | 'trophy2';
+      syncProgress?: boolean;
+    },
+  ) =>
     request<{ game: GameDetail; imported: number; warning: string | null }>(`/games/${id}/trophies/import`, {
       method: 'POST',
       body: json(body),
@@ -135,6 +146,9 @@ export const api = {
     request<{ results: RaMatch[] }>(
       `/discover/retroachievements/search?q=${encodeURIComponent(q)}${platform ? `&platform=${platform}` : ''}`,
     ).then((r) => r.results),
+  // Sin término devuelve tus últimos juegos de PlayStation, que es lo normal.
+  searchPlaystation: (q: string) =>
+    request<{ results: PsnMatch[] }>(`/discover/playstation/search?q=${encodeURIComponent(q)}`).then((r) => r.results),
   searchSteam: (q: string) =>
     request<{ results: Array<{ appId: number; name: string; image: string | null }> }>(
       `/discover/steam/search?q=${encodeURIComponent(q)}`,

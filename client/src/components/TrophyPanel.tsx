@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { formatShortDate, SOURCE_LABEL } from '../lib/format';
-import type { GameDetail, ProviderStatus, RaMatch, Trophy } from '../lib/types';
+import type { GameDetail, ProviderStatus, PsnMatch, RaMatch, Trophy, TrophyTier } from '../lib/types';
 import type { Notify } from './Toasts';
 
 interface Props {
@@ -12,12 +12,28 @@ interface Props {
 }
 
 type Filter = 'todos' | 'conseguidos' | 'pendientes';
+/** Los servicios de los que se pueden traer trofeos enganchando el juego. */
+type Origen = 'steam' | 'retroachievements' | 'playstation';
+
+/** El rango de un trofeo de PlayStation, con su medalla. */
+const MEDALLA: Record<TrophyTier, string> = {
+  bronze: '🥉',
+  silver: '🥈',
+  gold: '🥇',
+  platinum: '🏆',
+};
+const NOMBRE_TIER: Record<TrophyTier, string> = {
+  bronze: 'Bronce',
+  silver: 'Plata',
+  gold: 'Oro',
+  platinum: 'Platino',
+};
 
 /** La lista de trofeos: importar, marcar y contar. */
 export function TrophyPanel({ game, providers, onChange, notify }: Props) {
   const [filter, setFilter] = useState<Filter>('todos');
   const [busy, setBusy] = useState<string | null>(null);
-  const [linking, setLinking] = useState<'steam' | 'retroachievements' | null>(null);
+  const [linking, setLinking] = useState<Origen | null>(null);
   const [manualName, setManualName] = useState('');
 
   const trophies = game.trophies ?? [];
@@ -45,7 +61,10 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
   const toggle = (trophy: Trophy) =>
     run(`t-${trophy.id}`, () => api.setTrophy(game.id, trophy.id, { unlocked: !trophy.unlocked }), onChange);
 
-  const importFrom = (source: 'steam' | 'retroachievements', ids: { appId?: number; gameId?: number }) =>
+  const importFrom = (
+    source: Origen,
+    ids: { appId?: number; gameId?: number; npCommunicationId?: string; npServiceName?: 'trophy' | 'trophy2' },
+  ) =>
     run(
       `import-${source}`,
       () => api.importTrophies(game.id, { source, ...ids }),
@@ -53,7 +72,7 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
         onChange(result.game);
         setLinking(null);
         if (result.warning) notify(result.warning, 'bad');
-        else notify(`Importados ${result.imported} logros de ${SOURCE_LABEL[source]}.`, 'good');
+        else notify(`Importados ${result.imported} ${COSA[source]} de ${SOURCE_LABEL[source]}.`, 'good');
       },
     );
 
@@ -118,7 +137,33 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
           </button>
         )}
 
-        {stats.total > 0 && (providers.steamProgress || providers.retroachievements) && (
+        {game.sources.psnNpCommunicationId ? (
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={busy !== null || !providers.playstation}
+            onClick={() =>
+              importFrom('playstation', {
+                npCommunicationId: game.sources.psnNpCommunicationId!,
+                npServiceName: game.sources.psnServiceName ?? 'trophy',
+              })
+            }
+          >
+            {busy === 'import-playstation' ? <span className="spinner" /> : '🎮'} Trofeos de PlayStation
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => setLinking('playstation')}
+            disabled={!providers.playstation}
+            title={providers.playstation ? '' : 'Pega tu NPSSO de PlayStation en Ajustes'}
+          >
+            🎮 Enlazar con PlayStation
+          </button>
+        )}
+
+        {stats.total > 0 && (providers.steamProgress || providers.retroachievements || providers.playstation) && (
           <button
             type="button"
             className="btn btn--sm"
@@ -144,10 +189,10 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
         )}
       </div>
 
-      {!providers.steam && !providers.retroachievements && (
+      {!providers.steam && !providers.retroachievements && !providers.playstation && (
         <div className="note">
-          Para traer logros automáticamente hace falta configurar Steam o RetroAchievements en Ajustes. Mientras tanto,
-          puedes añadir trofeos a mano aquí abajo.
+          Para traer logros automáticamente hace falta configurar Steam, RetroAchievements o PlayStation en Ajustes.
+          Mientras tanto, puedes añadir trofeos a mano aquí abajo.
         </div>
       )}
 
@@ -214,10 +259,16 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
                 <span className="trophy__text">
                   <span className="trophy__name">{trophy.name}</span>
                   <span className="trophy__desc">
-                    {trophy.description || (trophy.hidden ? 'Logro oculto' : '')}
+                    {trophy.description ||
+                      (trophy.hidden ? (trophy.source === 'playstation' ? 'Trofeo oculto' : 'Logro oculto') : '')}
                   </span>
                 </span>
                 <span className="trophy__side">
+                  {trophy.tier ? (
+                    <div title={NOMBRE_TIER[trophy.tier]}>
+                      {MEDALLA[trophy.tier]} {NOMBRE_TIER[trophy.tier]}
+                    </div>
+                  ) : null}
                   {trophy.points ? <div>{trophy.points} pts</div> : null}
                   {trophy.rarity !== null ? <div>{trophy.rarity.toFixed(1)}%</div> : null}
                   {trophy.unlockedAt ? <div>{formatShortDate(trophy.unlockedAt)}</div> : null}
@@ -292,7 +343,20 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
   );
 }
 
-/** Buscador para enganchar un juego a Steam o a RetroAchievements a mano. */
+/** Sony los llama trofeos; Steam y RetroAchievements, logros. */
+const COSA: Record<Origen, string> = {
+  steam: 'logros',
+  retroachievements: 'logros',
+  playstation: 'trofeos',
+};
+
+const TITULO_ORIGEN: Record<Origen, string> = {
+  steam: 'Buscar en Steam',
+  retroachievements: 'Buscar en RetroAchievements',
+  playstation: 'Elegir de tus juegos de PlayStation',
+};
+
+/** Buscador para enganchar un juego a Steam, RetroAchievements o PlayStation. */
 function LinkPicker({
   kind,
   title,
@@ -301,10 +365,15 @@ function LinkPicker({
   onCancel,
   notify,
 }: {
-  kind: 'steam' | 'retroachievements';
+  kind: Origen;
   title: string;
   platform: string;
-  onPick: (ids: { appId?: number; gameId?: number }) => void;
+  onPick: (ids: {
+    appId?: number;
+    gameId?: number;
+    npCommunicationId?: string;
+    npServiceName?: 'trophy' | 'trophy2';
+  }) => void;
   onCancel: () => void;
   notify: Notify;
 }) {
@@ -312,27 +381,44 @@ function LinkPicker({
   const [loading, setLoading] = useState(false);
   const [steamHits, setSteamHits] = useState<Array<{ appId: number; name: string; image: string | null }>>([]);
   const [raHits, setRaHits] = useState<RaMatch[]>([]);
+  const [psnHits, setPsnHits] = useState<PsnMatch[]>([]);
   // Buscar sólo en la consola del juego es lo que hace que esto sea rápido:
   // RetroAchievements no tiene buscador global, va consola por consola.
   const [onlyThisConsole, setOnlyThisConsole] = useState(true);
 
-  async function search() {
-    setLoading(true);
-    try {
-      if (kind === 'steam') setSteamHits(await api.searchSteam(term));
-      else setRaHits(await api.searchRetroAchievements(term, onlyThisConsole ? platform : undefined));
-    } catch (err) {
-      notify((err as ApiError).message, 'bad');
-    } finally {
-      setLoading(false);
-    }
-  }
+  const search = useCallback(
+    async (texto: string) => {
+      setLoading(true);
+      try {
+        if (kind === 'steam') setSteamHits(await api.searchSteam(texto));
+        else if (kind === 'playstation') setPsnHits(await api.searchPlaystation(texto));
+        else setRaHits(await api.searchRetroAchievements(texto, onlyThisConsole ? platform : undefined));
+      } catch (err) {
+        notify((err as ApiError).message, 'bad');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [kind, onlyThisConsole, platform, notify],
+  );
+
+  // En PlayStation la lista es la tuya, no un catálogo: se puede enseñar entera
+  // nada más abrir, y casi siempre el juego ya está ahí sin escribir nada.
+  useEffect(() => {
+    if (kind === 'playstation') void search(title);
+    // Sólo al abrir: después manda lo que escribas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind]);
 
   return (
     <div className="card" style={{ marginBottom: 12, background: 'var(--panel-sunken)' }}>
-      <div className="card__title">
-        Buscar en {kind === 'steam' ? 'Steam' : 'RetroAchievements'}
-      </div>
+      <div className="card__title">{TITULO_ORIGEN[kind]}</div>
+      {kind === 'playstation' && (
+        <p className="muted" style={{ marginBottom: 8 }}>
+          Salen tus juegos de PSN ordenados por lo último que jugaste. Si no aparece uno, es que no tienes ningún
+          trofeo suyo todavía.
+        </p>
+      )}
       {kind === 'retroachievements' && (
         <>
           <p className="muted" style={{ marginBottom: 8 }}>
@@ -354,11 +440,11 @@ function LinkPicker({
           <input
             value={term}
             onChange={(event) => setTerm(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && void search()}
-            placeholder="Título del juego"
+            onKeyDown={(event) => event.key === 'Enter' && void search(term)}
+            placeholder={kind === 'playstation' ? 'Filtrar tus juegos' : 'Título del juego'}
           />
         </div>
-        <button type="button" className="btn btn--sm" onClick={() => void search()} disabled={loading}>
+        <button type="button" className="btn btn--sm" onClick={() => void search(term)} disabled={loading}>
           {loading ? <span className="spinner" /> : 'Buscar'}
         </button>
         <button type="button" className="btn btn--ghost btn--sm" onClick={onCancel}>
@@ -377,6 +463,29 @@ function LinkPicker({
               </span>
             </button>
           ))}
+        {kind === 'playstation' &&
+          psnHits.map((hit) => (
+            <button
+              key={`${hit.npCommunicationId}-${hit.npServiceName}`}
+              type="button"
+              className="trophy"
+              onClick={() =>
+                onPick({ npCommunicationId: hit.npCommunicationId, npServiceName: hit.npServiceName })
+              }
+            >
+              {hit.icon && <img className="trophy__icon" src={hit.icon} alt="" />}
+              <span className="trophy__text">
+                <span className="trophy__name">{hit.title}</span>
+                <span className="trophy__desc">
+                  {hit.platform} · {hit.earned.total}/{hit.defined.total} trofeos ({hit.progress}%)
+                  {hit.defined.platinum > 0 && (hit.earned.platinum > 0 ? ' · platino ✓' : ' · con platino')}
+                </span>
+              </span>
+            </button>
+          ))}
+        {kind === 'playstation' && !loading && psnHits.length === 0 && (
+          <p className="muted">Nada por aquí. Prueba a borrar el filtro para ver todos tus juegos.</p>
+        )}
         {kind === 'retroachievements' &&
           raHits.map((hit) => (
             <button key={hit.id} type="button" className="trophy" onClick={() => onPick({ gameId: hit.id })}>

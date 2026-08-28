@@ -128,11 +128,16 @@ function mergeArt(actual, incoming) {
 function parseSources(value) {
   const src = value && typeof value === 'object' ? value : {};
   const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  const txt = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   return {
     steamgriddbId: num(src.steamgriddbId),
     steamAppId: num(src.steamAppId),
     retroAchievementsId: num(src.retroAchievementsId),
     igdbId: num(src.igdbId),
+    // PSN identifica cada juego con algo como «NPWR12345_00», y necesita saber
+    // si es de PS5 (trophy2) o de PS3/PS4/Vita (trophy) para pedir sus trofeos.
+    psnNpCommunicationId: txt(src.psnNpCommunicationId, 40),
+    psnServiceName: src.psnServiceName === 'trophy2' ? 'trophy2' : src.psnNpCommunicationId ? 'trophy' : null,
   };
 }
 
@@ -253,6 +258,9 @@ export function applyPatch(game, patch) {
   return game;
 }
 
+const ORIGENES = ['steam', 'retroachievements', 'playstation', 'manual'];
+const TIERS = ['bronze', 'silver', 'gold', 'platinum'];
+
 /**
  * Normaliza un trofeo venido de un proveedor o creado a mano.
  * @param {any} raw
@@ -272,9 +280,11 @@ export function buildTrophy(raw, index = 0) {
     points: Number.isFinite(Number(raw?.points)) ? Number(raw.points) : null,
     hidden: Boolean(raw?.hidden),
     rarity: Number.isFinite(Number(raw?.rarity)) ? Number(raw.rarity) : null,
+    // PlayStation no da puntos, da rangos: bronce, plata, oro y platino.
+    tier: TIERS.includes(raw?.tier) ? raw.tier : null,
     unlocked: Boolean(raw?.unlocked),
     unlockedAt: raw?.unlockedAt ? String(raw.unlockedAt) : null,
-    source: ['steam', 'retroachievements', 'manual'].includes(raw?.source) ? raw.source : 'manual',
+    source: ORIGENES.includes(raw?.source) ? raw.source : 'manual',
     order: Number.isFinite(Number(raw?.order)) ? Number(raw.order) : index,
   };
 }

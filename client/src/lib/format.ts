@@ -25,6 +25,7 @@ export function formatShortDate(iso: string | null): string {
 export const SOURCE_LABEL: Record<string, string> = {
   steam: 'Steam',
   retroachievements: 'RetroAchievements',
+  playstation: 'PlayStation',
   manual: 'Manual',
   steamgriddb: 'SteamGridDB',
   igdb: 'IGDB',

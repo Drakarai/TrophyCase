@@ -2,6 +2,7 @@ import express from 'express';
 import * as store from '../store.js';
 import * as steam from '../providers/steam.js';
 import * as ra from '../providers/retroachievements.js';
+import * as psn from '../providers/playstation.js';
 import { buildGame, applyPatch, buildTrophy, hydrateGame, ValidationError } from '../model.js';
 import { platformName } from '../platforms.js';
 
@@ -137,8 +138,9 @@ libraryRouter.delete('/games/:id/replays/:indice', async (req, res, next) => {
 // --- Trofeos ---------------------------------------------------------------
 
 /**
- * Importa el catálogo de logros desde Steam o RetroAchievements.
- * Body: { source: 'steam'|'retroachievements', appId?, gameId?, syncProgress?: boolean }
+ * Importa el catálogo de logros desde Steam, RetroAchievements o PlayStation.
+ * Body: { source: 'steam'|'retroachievements'|'playstation',
+ *         appId? | gameId? | npCommunicationId? + npServiceName?, syncProgress?: boolean }
  */
 libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
   try {
@@ -149,7 +151,7 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
     const syncProgress = req.body?.syncProgress !== false;
 
     let incoming;
-    /** @type {Partial<Record<string, number>>} */
+    /** @type {Record<string, number|string>} */
     const sourcePatch = {};
     let warning = null;
 
@@ -194,8 +196,33 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
           warning = `Se importaron los logros, pero no se pudo leer tu progreso: ${err.message}`;
         }
       }
+    } else if (source === 'playstation') {
+      const npCommunicationId = String(req.body?.npCommunicationId ?? game.sources?.psnNpCommunicationId ?? '').trim();
+      if (!npCommunicationId) {
+        throw new ValidationError('Hace falta el identificador del juego en PlayStation.');
+      }
+      const npServiceName =
+        req.body?.npServiceName === 'trophy2' || req.body?.npServiceName === 'trophy'
+          ? req.body.npServiceName
+          : game.sources?.psnServiceName ?? 'trophy';
+      incoming = await psn.getTrophies(npCommunicationId, npServiceName);
+      sourcePatch.psnNpCommunicationId = npCommunicationId;
+      sourcePatch.psnServiceName = npServiceName;
+      if (syncProgress) {
+        try {
+          const progress = await psn.getPlayerProgress(npCommunicationId, npServiceName);
+          for (const trophy of incoming) {
+            if (progress.has(trophy.externalId)) {
+              trophy.unlocked = true;
+              trophy.unlockedAt = progress.get(trophy.externalId);
+            }
+          }
+        } catch (err) {
+          warning = `Se importaron los trofeos, pero no se pudo leer tu progreso: ${err.message}`;
+        }
+      }
     } else {
-      throw new ValidationError('El origen tiene que ser "steam" o "retroachievements".');
+      throw new ValidationError('El origen tiene que ser "steam", "retroachievements" o "playstation".');
     }
 
     if (incoming.length === 0) {
@@ -251,6 +278,8 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
  * Va de cuatro en cuatro y con un tope de juegos por llamada, para no agotar el
  * tiempo que da el alojamiento ni castigar a los servicios externos.
  */
+/** Los orígenes que saben releer tu progreso solos. */
+const SINCRONIZABLES = ['steam', 'retroachievements', 'playstation'];
 const SYNC_MAX_JUEGOS = 24;
 const SYNC_EN_PARALELO = 4;
 
@@ -258,7 +287,7 @@ libraryRouter.post('/games/trophies/sync-all', async (_req, res, next) => {
   try {
     const todos = (await store.listGames()).map(hydrateGame);
     const candidatos = todos
-      .filter((game) => game.trophies.some((t) => t.source === 'steam' || t.source === 'retroachievements'))
+      .filter((game) => game.trophies.some((t) => SINCRONIZABLES.includes(t.source)))
       // Primero lo que estás jugando; dentro de cada grupo, lo más reciente.
       .sort((a, b) => {
         if (a.status !== b.status) return a.status === 'playing' ? -1 : 1;
@@ -321,8 +350,14 @@ async function sincronizarProgreso(game) {
   if (game.sources.retroAchievementsId && game.trophies.some((t) => t.source === 'retroachievements')) {
     porOrigen.push(['retroachievements', await ra.getPlayerProgress(game.sources.retroAchievementsId)]);
   }
+  if (game.sources.psnNpCommunicationId && game.trophies.some((t) => t.source === 'playstation')) {
+    porOrigen.push([
+      'playstation',
+      await psn.getPlayerProgress(game.sources.psnNpCommunicationId, game.sources.psnServiceName ?? 'trophy'),
+    ]);
+  }
   if (porOrigen.length === 0) {
-    throw new ValidationError('Este juego no tiene logros importados de Steam ni de RetroAchievements.');
+    throw new ValidationError('Este juego no tiene trofeos importados de Steam, RetroAchievements ni PlayStation.');
   }
 
   let changed = 0;

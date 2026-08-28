@@ -3,6 +3,7 @@ import * as sgdb from '../providers/steamgriddb.js';
 import * as steam from '../providers/steam.js';
 import * as ra from '../providers/retroachievements.js';
 import * as igdb from '../providers/igdb.js';
+import * as psn from '../providers/playstation.js';
 import { getProviderStatus } from '../config.js';
 import { PLATFORMS, FAMILY_ORDER, normalisePlatforms } from '../platforms.js';
 
@@ -167,6 +168,20 @@ discoverRouter.get('/retroachievements/search', async (req, res, next) => {
   const platform = String(req.query.platform ?? '').trim();
   try {
     res.json({ results: await ra.searchGames(term, { platforms: platform ? [platform] : [] }) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Tus juegos de PlayStation. A diferencia de los otros dos, aquí no se busca en
+ * un catálogo público sino en tu propia lista de trofeos, así que sin término
+ * devuelve lo último que has jugado: normalmente es justo lo que buscas.
+ */
+discoverRouter.get('/playstation/search', async (req, res, next) => {
+  const term = String(req.query.q ?? '').trim();
+  try {
+    res.json({ results: await psn.searchTitles(term) });
   } catch (err) {
     next(err);
   }

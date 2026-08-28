@@ -5,6 +5,7 @@ import * as steam from '../providers/steam.js';
 import * as ra from '../providers/retroachievements.js';
 import * as igdb from '../providers/igdb.js';
 import * as sgdb from '../providers/steamgriddb.js';
+import * as psn from '../providers/playstation.js';
 
 export const settingsRouter = express.Router();
 
@@ -46,6 +47,10 @@ settingsRouter.post('/test/:provider', async (req, res, next) => {
     retroachievements: async () => {
       await ra.testCredentials();
       return 'RetroAchievements responde correctamente.';
+    },
+    playstation: async () => {
+      const { onlineId, juegos } = await psn.testCredentials();
+      return `PlayStation funciona${onlineId ? `: eres ${onlineId}` : ''}. Tienes ${juegos} juegos con trofeos.`;
     },
     igdb: async () => {
       await igdb.testCredentials();

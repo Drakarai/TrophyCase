@@ -10,6 +10,8 @@ interface Field {
   help: string;
   provider?: string;
   password?: boolean;
+  /** Pasos numerados, para lo que no cabe en una línea de ayuda. */
+  pasos?: string[];
 }
 
 const FIELDS: Field[] = [
@@ -42,6 +44,21 @@ const FIELDS: Field[] = [
     label: 'Web API Key de RetroAchievements',
     help: 'Opcional. Está en retroachievements.org → Settings → Keys. Es la que da los logros de consolas retro.',
     provider: 'retroachievements',
+    password: true,
+  },
+  {
+    key: 'playstationNpsso',
+    label: 'NPSSO de PlayStation',
+    help:
+      'Opcional. Trae tus trofeos de PS3, PS4, PS5 y Vita con su progreso real. Sony no tiene una API pública, ' +
+      'así que en vez de una clave hay que pegar el identificador de tu sesión. Caduca cada dos meses más o menos: ' +
+      'cuando deje de funcionar, repite estos pasos y pégalo otra vez.',
+    pasos: [
+      'Entra en playstation.com y inicia sesión con tu cuenta.',
+      'En la misma pestaña, abre https://ca.account.sony.com/api/v1/ssocookie',
+      'Verás algo como {"npsso":"abc123..."}. Copia lo de dentro de las comillas y pégalo aquí.',
+    ],
+    provider: 'playstation',
     password: true,
   },
   {
@@ -153,6 +170,13 @@ export function SettingsSheet({
                   {field.help}
                   {fromEnv && ' · Ahora mismo se está usando el valor del fichero .env.'}
                 </p>
+                {field.pasos && (
+                  <ol className="setting__pasos">
+                    {field.pasos.map((paso) => (
+                      <li key={paso}>{paso}</li>
+                    ))}
+                  </ol>
+                )}
                 <input
                   type={field.password ? 'password' : 'text'}
                   value={values[field.key] ?? ''}

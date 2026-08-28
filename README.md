@@ -57,7 +57,11 @@ esquina.
     ya tienes.
   - **RetroAchievements** — los no oficiales de consolas retro, con sus insignias
     y sus puntos. También sincroniza tu progreso.
-  - **A mano** — para juegos que no están en ninguno de los dos.
+  - **PlayStation** — tus trofeos de PS3, PS4, PS5 y Vita, con su icono, su
+    rango (bronce, plata, oro, platino), el porcentaje de gente que los tiene y
+    la fecha en que los sacaste. Enlazar un juego es elegirlo de tu propia lista
+    de PSN, no buscarlo a ciegas en un catálogo.
+  - **A mano** — para juegos que no están en ninguno de los tres.
 
   La lista es de marcar y desmarcar: pinchas un trofeo y cambia de estado.
 - **Estadísticas y resumen del año.** El balance general, y eligiendo un año
@@ -207,6 +211,7 @@ cada una) o como variables de entorno.
 | **Steam Web API** | Opcional | Logros oficiales de juegos de Steam | [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) |
 | **SteamID64** | Opcional | Marcar solos los logros que ya tienes | [steamid.io](https://steamid.io) |
 | **RetroAchievements** | Opcional | Logros de consolas retro (usuario + Web API Key) | [Settings → Keys](https://retroachievements.org/settings) |
+| **PlayStation (NPSSO)** | Opcional | Tus trofeos de PS3/PS4/PS5/Vita y su progreso | [ca.account.sony.com/api/v1/ssocookie](https://ca.account.sony.com/api/v1/ssocookie) |
 | **IGDB (Twitch)** | Opcional | Saber en qué consolas salió cada juego | [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) |
 
 Sin la de SteamGridDB no se pueden añadir juegos. El resto sólo apagan funciones
@@ -226,6 +231,21 @@ consola por consola. Por eso al enlazar un juego se busca únicamente en la
 consola que le hayas asignado; el catálogo de esa consola se descarga una vez y
 se cachea un día.
 
+**Sobre PlayStation:** Sony **no tiene una API pública** de trofeos. Esto usa los
+mismos endpoints que su aplicación móvil, que es lo que hacen también PSNProfiles
+y compañía. En la práctica eso significa dos cosas:
+
+1. En vez de una clave de API se pega el **NPSSO**, que es el identificador de tu
+   sesión. Se saca así: entras en playstation.com con tu cuenta y, en la misma
+   pestaña, abres `https://ca.account.sony.com/api/v1/ssocookie`; sale algo como
+   `{"npsso":"abc123..."}` y se copia lo de dentro de las comillas.
+2. **Caduca cada dos meses más o menos.** Cuando lo haga, la app te lo dirá con
+   ese mismo texto y sólo hay que repetir los tres pasos. No hay forma de
+   renovarlo solo, porque no existe un usuario y clave que dar.
+
+Sólo se lee: la app pide tus trofeos y nada más. El NPSSO se guarda como las
+demás credenciales y nunca se devuelve en claro por la API.
+
 **Sobre los logros de Steam:** para que Steam deje leer cuáles tienes
 desbloqueados, tu perfil debe tener «Detalles del juego» en público.
 
@@ -244,7 +264,7 @@ server/
   model.js              validación de todo lo que entra
   platforms.js          catálogo de consolas y traducción desde cada proveedor
   http.js               fetch con tiempo límite, reintentos y caché
-  providers/            steamgriddb · steam · retroachievements · igdb
+  providers/            steamgriddb · steam · retroachievements · playstation · igdb
   routes/               auth · library · discover · settings
 client/
   public/               manifiesto de la PWA, service worker e iconos

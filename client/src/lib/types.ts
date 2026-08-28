@@ -1,7 +1,10 @@
 export type ArtType = 'grid' | 'hero' | 'logo' | 'icon';
 export type Art = Record<ArtType, string | null>;
 
-export type TrophySource = 'steam' | 'retroachievements' | 'manual';
+export type TrophySource = 'steam' | 'retroachievements' | 'playstation' | 'manual';
+
+/** PlayStation no da puntos, da rangos. Los demás orígenes lo dejan a null. */
+export type TrophyTier = 'bronze' | 'silver' | 'gold' | 'platinum';
 
 export interface Trophy {
   id: string;
@@ -13,6 +16,7 @@ export interface Trophy {
   points: number | null;
   hidden: boolean;
   rarity: number | null;
+  tier: TrophyTier | null;
   unlocked: boolean;
   unlockedAt: string | null;
   source: TrophySource;
@@ -33,6 +37,8 @@ export interface Sources {
   steamAppId: number | null;
   retroAchievementsId: number | null;
   igdbId: number | null;
+  psnNpCommunicationId: string | null;
+  psnServiceName: 'trophy' | 'trophy2' | null;
 }
 
 /**
@@ -105,6 +111,19 @@ export interface RaMatch {
   icon: string | null;
 }
 
+/** Un juego tuyo de PlayStation, tal y como lo devuelve tu lista de trofeos. */
+export interface PsnMatch {
+  npCommunicationId: string;
+  npServiceName: 'trophy' | 'trophy2';
+  title: string;
+  platform: string;
+  icon: string | null;
+  defined: { bronze: number; silver: number; gold: number; platinum: number; total: number };
+  earned: { bronze: number; silver: number; gold: number; platinum: number; total: number };
+  progress: number;
+  lastPlayed: string | null;
+}
+
 export interface PlatformCandidate {
   slug: string;
   sources: string[];
@@ -146,6 +165,7 @@ export interface ProviderStatus {
   steam: boolean;
   steamProgress: boolean;
   retroachievements: boolean;
+  playstation: boolean;
   igdb: boolean;
 }
 

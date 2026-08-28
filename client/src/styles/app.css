@@ -1379,6 +1379,25 @@ a {
   font-family: var(--font-ui);
 }
 
+/* Los pasos de una credencial que no se saca de una pantalla de "copiar clave",
+   como el NPSSO de PlayStation. */
+.setting__pasos {
+  margin: 0 0 9px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.setting__pasos li::marker {
+  font-weight: 800;
+  color: var(--accent);
+}
+
+
 .setting input {
   width: 100%;
   padding: 10px 13px;

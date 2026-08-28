@@ -44,6 +44,7 @@ export const CREDENTIALS = [
   { key: 'steamId', env: 'STEAM_ID', secret: false },
   { key: 'retroAchievementsUsername', env: 'RETROACHIEVEMENTS_USERNAME', secret: false },
   { key: 'retroAchievementsApiKey', env: 'RETROACHIEVEMENTS_API_KEY', secret: true },
+  { key: 'playstationNpsso', env: 'PLAYSTATION_NPSSO', secret: true },
   { key: 'igdbClientId', env: 'IGDB_CLIENT_ID', secret: true },
   { key: 'igdbClientSecret', env: 'IGDB_CLIENT_SECRET', secret: true },
 ];
@@ -71,6 +72,7 @@ export async function getProviderStatus() {
     steam: Boolean(c.steamApiKey),
     steamProgress: Boolean(c.steamApiKey && c.steamId),
     retroachievements: Boolean(c.retroAchievementsUsername && c.retroAchievementsApiKey),
+    playstation: Boolean(c.playstationNpsso),
     igdb: Boolean(c.igdbClientId && c.igdbClientSecret),
   };
 }

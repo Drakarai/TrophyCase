@@ -258,6 +258,12 @@ export async function readCache(key) {
   return result.rows.length > 0 ? parseJson(result.rows[0].value, null) : null;
 }
 
+/** Tira una entrada de la caché. Se usa con el token de PSN cuando caduca. @param {string} key */
+export async function deleteCache(key) {
+  await init();
+  await db().execute({ sql: 'DELETE FROM cache WHERE key = ?', args: [key] });
+}
+
 /** @param {string} key @param {unknown} value @param {number} ttlMs */
 export async function writeCache(key, value, ttlMs) {
   await init();
