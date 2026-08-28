@@ -73,8 +73,9 @@ export function expandirApariciones(games: Game[]): Aparicion[] {
       ...game.replays.map((replay) => ({ year: replay.year, date: replay.date })),
     ].sort(
       (a, b) =>
-        // Las partidas sin año van al final: no se pueden situar en el tiempo.
-        (a.year ?? Infinity) - (b.year ?? Infinity) ||
+        // Las partidas sin año cuentan como las más antiguas: si no te acuerdas
+        // de cuándo fue, es que hace tiempo.
+        (a.year ?? -Infinity) - (b.year ?? -Infinity) ||
         // Sin fecha exacta, la que la tiene va antes dentro del mismo año.
         String(a.date ?? '9999').localeCompare(String(b.date ?? '9999')),
     );
@@ -120,7 +121,13 @@ function byReleaseYear(platforms: Map<string, Platform>) {
     (platforms.get(a)?.year ?? 9999) - (platforms.get(b)?.year ?? 9999) || a.localeCompare(b);
 }
 
-/** Ordena años de más reciente a más antiguo, dejando «desconocido» el último. */
+/**
+ * Ordena años de más reciente a más antiguo.
+ *
+ * «Desconocido» cuenta como el más antiguo, así que en este orden queda el
+ * último: al final de la estantería. Es la misma regla que en la lista de veces
+ * de un juego, sólo que allí el orden es al revés y por eso sale la primera.
+ */
 export function compararAnios(a: number | null, b: number | null): number {
   if (a === null) return b === null ? 0 : 1;
   if (b === null) return -1;

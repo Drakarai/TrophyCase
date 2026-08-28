@@ -44,7 +44,8 @@ esquina.
   guardas el año, opcionalmente el día exacto, o «desconocido» si no te
   acuerdas; y puedes corregirla o borrarla después. La lista va ordenada por
   fecha, no por el orden en que la apuntaste, así que meter una partida
-  anterior recoloca las demás. Las baldosas indican de cuál se trata
+  anterior recoloca las demás. Una vez sin año cuenta como la más antigua: si no
+  te acuerdas de cuándo fue, es que hace tiempo. Las baldosas indican de cuál se trata
   («2.ª vez»).
 - **Nota de 0 a 5 estrellas, con medias.** Pulsa la mitad izquierda de una
   estrella para media, la derecha para entera. Volver a pulsar la misma nota la

@@ -31,10 +31,17 @@ function describirPartida(partida: Partida): string {
   return 'Año desconocido';
 }
 
-/** De la más antigua a la más reciente; las que no tienen año, al final. */
+/**
+ * De la más antigua a la más reciente.
+ *
+ * Las que no tienen año van las PRIMERAS: no acordarte de cuándo fue ya dice
+ * algo, porque si fuera reciente lo sabrías.
+ *
+ * (Copia de `compararPartidas` en server/model.js; mantenlas a la par.)
+ */
 function compararPartidas(a: Partida, b: Partida): number {
-  const anioA = a.year ?? Number.POSITIVE_INFINITY;
-  const anioB = b.year ?? Number.POSITIVE_INFINITY;
+  const anioA = a.year ?? Number.NEGATIVE_INFINITY;
+  const anioB = b.year ?? Number.NEGATIVE_INFINITY;
   if (anioA !== anioB) return anioA - anioB;
   return String(a.date ?? '9999-99-99').localeCompare(String(b.date ?? '9999-99-99'));
 }

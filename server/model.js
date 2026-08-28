@@ -161,15 +161,22 @@ export function parseReplays(value) {
 /**
  * Ordena dos partidas de la más antigua a la más reciente.
  *
- * Sin año no se puede situar en el tiempo, así que va al final. Dentro del mismo
- * año, la que tiene día exacto va antes que la que sólo tiene el año.
+ * Sin año no se puede situar en el tiempo, pero que no te acuerdes ya dice
+ * algo: si fuera reciente lo sabrías. Así que cuenta como la más antigua, no
+ * como la más nueva.
+ *
+ * Dentro del mismo año, la que tiene día exacto va antes que la que sólo tiene
+ * el año.
+ *
+ * Ojo: el cliente tiene una copia de esta función en VecesPasado.tsx; si
+ * cambias el criterio, cámbialo también allí.
  *
  * @param {{year: number|null, date: string|null}} a
  * @param {{year: number|null, date: string|null}} b
  */
 export function compararPartidas(a, b) {
-  const anioA = a.year ?? Number.POSITIVE_INFINITY;
-  const anioB = b.year ?? Number.POSITIVE_INFINITY;
+  const anioA = a.year ?? Number.NEGATIVE_INFINITY;
+  const anioB = b.year ?? Number.NEGATIVE_INFINITY;
   if (anioA !== anioB) return anioA - anioB;
   return String(a.date ?? '9999-99-99').localeCompare(String(b.date ?? '9999-99-99'));
 }
