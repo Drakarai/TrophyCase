@@ -149,7 +149,9 @@ export function AddGameWizard({
   const canContinue = step === 'consola' ? Boolean(platform) : true;
 
   return (
-    <Sheet title="Añadir un juego pasado" onClose={onClose}>
+    // Pasada la búsqueda hay datos a medias: un tirón sin querer no puede
+    // tirarlos por la borda, así que ahí se cierra sólo con la ✕.
+    <Sheet title="Añadir un juego pasado" onClose={onClose} sinArrastre={step !== 'buscar'}>
       <div className="sheet__body">
         <div className="steps">
           {STEP_ORDER.map((key) => {

@@ -63,6 +63,18 @@ esquina.
 - **Estadísticas y resumen del año.** El balance general, y eligiendo un año
   concreto, su resumen: mosaico con las carátulas de todo lo que te pasaste,
   cuántos, nota media, el mejor con su reseña y el reparto por consola.
+- **Pensada para el móvil.** Es donde más se usa, así que:
+  - la barra de arriba se queda fija y de una sola fila, con la lupa al lado
+    del tema;
+  - al entrar sólo se abre el año más reciente y el resto quedan plegados: lo
+    primero que ves es un índice corto de años, y tocas el que buscas;
+  - la cabecera del año se queda pegada mientras bajas, para saber siempre
+    dónde estás, y aparece un botón de volver arriba cuando hace falta;
+  - los paneles se cierran tirando de ellos hacia abajo (o con el gesto de
+    volver de Android), y llevan un asa arriba que lo recuerda;
+  - **dejando el dedo sobre una baldosa** sale un menú rápido para marcar
+    favorito, mover entre pendientes / jugando / pasado o abrir la ficha, sin
+    entrar en ella. En el ordenador, el mismo menú con el botón derecho.
 - **Sin conexión**: en el móvil puedes mirar tu estantería aunque no tengas
   cobertura. Para añadir o cambiar cosas sí hace falta red.
 - **Copia de seguridad**: exportar e importar toda la biblioteca en un JSON.

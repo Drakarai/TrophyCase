@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, setUnauthorizedHandler } from './lib/api';
 import {
   claveAparicion,
@@ -10,6 +10,7 @@ import {
   type SortMode,
 } from './lib/format';
 import type { Game, GameDetail, Platform, ProviderStatus } from './lib/types';
+import { AccionesRapidas } from './components/AccionesRapidas';
 import { AddGameWizard } from './components/AddGameWizard';
 import { AuthGate } from './components/AuthGate';
 import { Channel } from './components/Channel';
@@ -91,7 +92,14 @@ export function App() {
   const [yearFilter, setYearFilter] = useState<number | 'desconocido' | null>(null);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [busquedaAbierta, setBusquedaAbierta] = useState(false);
+  // El juego cuyo menú de pulsación larga está abierto.
+  const [accionesDe, setAccionesDe] = useState<Game | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [arribaVisible, setArribaVisible] = useState(false);
+  // Para plegar los años una sola vez por modo de agrupación, y no volver a
+  // hacerlo cada vez que cambian los datos.
+  const plegadoInicial = useRef<Set<string>>(new Set());
 
   const [vista, setVista] = useState<Vista>('estanteria');
   const [sincronizando, setSincronizando] = useState(false);
@@ -199,6 +207,29 @@ export function App() {
     setOpenGame(updated);
     setGames((current) => current.map((game) => (game.id === updated.id ? { ...updated } : game)));
   }, []);
+
+  /**
+   * Un cambio suelto desde el menú de la pulsación larga. Se pinta antes de
+   * que conteste el servidor: son cambios de un bit y la espera se nota mucho
+   * cuando lo único que querías era marcar un favorito.
+   */
+  const cambioRapido = useCallback(
+    (game: Game, patch: Record<string, unknown>, mensaje: string) => {
+      const previo = games;
+      setGames((current) => current.map((g) => (g.id === game.id ? { ...g, ...(patch as Partial<Game>) } : g)));
+      api
+        .updateGame(game.id, patch)
+        .then((actualizado) => {
+          setGames((current) => current.map((g) => (g.id === actualizado.id ? { ...actualizado } : g)));
+          notify(mensaje, 'good');
+        })
+        .catch((err: ApiError) => {
+          setGames(previo);
+          notify(err.message, 'bad');
+        });
+    },
+    [games, notify],
+  );
 
   const removeGame = useCallback((id: string) => {
     setGames((current) => current.filter((game) => game.id !== id));
@@ -308,6 +339,39 @@ export function App() {
       return next;
     });
 
+  const esMovil = () => window.matchMedia('(max-width: 760px)').matches;
+
+  /**
+   * En el móvil la estantería entera son varias pantallas de scroll. Se abre
+   * sólo la sección más reciente y el resto quedan plegadas: así lo que ves al
+   * entrar es un índice corto de años en el que tocas el que buscas.
+   *
+   * Sólo la primera vez de cada agrupación; a partir de ahí manda lo que hayas
+   * abierto o cerrado tú.
+   */
+  useEffect(() => {
+    if (!esMovil() || plegadoInicial.current.has(grouping)) return;
+    const claves =
+      grouping === 'year'
+        ? yearSections.map((s) => `y-${s.year ?? 'desconocido'}`)
+        : platformSections.map((s) => `p-${s.slug}`);
+    if (claves.length === 0) return;
+    plegadoInicial.current.add(grouping);
+    setCollapsed((actual) => {
+      const siguiente = new Set(actual);
+      for (const clave of claves.slice(1)) siguiente.add(clave);
+      return siguiente;
+    });
+  }, [grouping, yearSections, platformSections]);
+
+  // El botón de volver arriba sólo aparece cuando de verdad hace falta.
+  useEffect(() => {
+    const alDesplazar = () => setArribaVisible(window.scrollY > 900);
+    alDesplazar();
+    window.addEventListener('scroll', alDesplazar, { passive: true });
+    return () => window.removeEventListener('scroll', alDesplazar);
+  }, []);
+
   const today = new Date();
 
   if (auth === null) {
@@ -334,46 +398,86 @@ export function App() {
     <div className="shell">
       <header className="topbar">
         <div className="topbar__inner">
-          <div className="topbar__brand">
-            <span className="topbar__mark">🏆</span>
-            TrophyCase
-          </div>
+          {busquedaAbierta ? (
+            // En móvil la barra es de una sola fila, así que el buscador ocupa
+            // su sitio en lugar de añadir otra.
+            <>
+              <div className="field field--grow">
+                <span>🔍</span>
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Buscar en tu estantería…"
+                  aria-label="Buscar en tu estantería"
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn--icon"
+                aria-label="Cerrar la búsqueda"
+                onClick={() => {
+                  setQuery('');
+                  setBusquedaAbierta(false);
+                }}
+              >
+                ✕
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="topbar__brand">
+                <span className="topbar__mark">🏆</span>
+                <span className="topbar__nombre">TrophyCase</span>
+              </div>
 
-          <div className="topbar__actions">
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={vista === 'estanteria'}
-              onClick={() => setVista('estanteria')}
-            >
-              Estantería
-            </button>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={vista === 'pendientes'}
-              onClick={() => setVista('pendientes')}
-            >
-              Pendientes
-              {pendientesTotal > 0 && <span className="chip__contador">{pendientesTotal}</span>}
-            </button>
-          </div>
+              <div className="topbar__actions">
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={vista === 'estanteria'}
+                  onClick={() => setVista('estanteria')}
+                >
+                  Estantería
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={vista === 'pendientes'}
+                  onClick={() => setVista('pendientes')}
+                >
+                  Pendientes
+                  {pendientesTotal > 0 && <span className="chip__contador">{pendientesTotal}</span>}
+                </button>
+              </div>
 
-          <div className="topbar__clock">
-            <b>{today.getFullYear()}</b>
-            <span>
-              {today.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
-            </span>
-          </div>
+              <div className="topbar__clock">
+                <b>{today.getFullYear()}</b>
+                <span>
+                  {today.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
+                </span>
+              </div>
 
-          <button
-            type="button"
-            className="btn btn--icon"
-            title={theme === 'wii' ? 'Cambiar al tema Steam' : 'Cambiar al tema Wii'}
-            onClick={() => setTheme(theme === 'wii' ? 'steam' : 'wii')}
-          >
-            {theme === 'wii' ? '🌙' : '☀️'}
-          </button>
+              {/* Sólo en móvil: en escritorio el buscador vive en los filtros. */}
+              <button
+                type="button"
+                className="btn btn--icon topbar__lupa"
+                aria-label="Buscar"
+                onClick={() => setBusquedaAbierta(true)}
+              >
+                {query ? '🔎' : '🔍'}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn--icon"
+                title={theme === 'wii' ? 'Cambiar al tema Steam' : 'Cambiar al tema Wii'}
+                onClick={() => setTheme(theme === 'wii' ? 'steam' : 'wii')}
+              >
+                {theme === 'wii' ? '🌙' : '☀️'}
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -576,6 +680,7 @@ export function App() {
                       game={game}
                       platform={platformMap.get(game.platform)}
                       onOpen={openDetail}
+                      onQuickActions={setAccionesDe}
                       showPlatform
                     />
                   ))}
@@ -604,6 +709,7 @@ export function App() {
                   game={game}
                   platform={platformMap.get(game.platform)}
                   onOpen={openDetail}
+                  onQuickActions={setAccionesDe}
                   showPlatform
                 />
               ))}
@@ -647,6 +753,7 @@ export function App() {
                               game={aparicion.game}
                               platform={platform}
                               onOpen={openDetail}
+                              onQuickActions={setAccionesDe}
                               vez={aparicion.vez}
                               veces={aparicion.veces}
                             />
@@ -695,6 +802,7 @@ export function App() {
                             game={aparicion.game}
                             platform={platform}
                             onOpen={openDetail}
+                            onQuickActions={setAccionesDe}
                             vez={aparicion.vez}
                             veces={aparicion.veces}
                           />
@@ -706,6 +814,17 @@ export function App() {
             );
           })}
       </main>
+
+      {arribaVisible && vista === 'estanteria' && (
+        <button
+          type="button"
+          className="subir"
+          aria-label="Volver arriba"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
+          ↑
+        </button>
+      )}
 
       <nav className="dock">
         <button
@@ -762,6 +881,16 @@ export function App() {
 
       {overlay === 'stats' && (
         <StatsSheet games={games} platforms={platformMap} onClose={() => setOverlay(null)} />
+      )}
+
+      {accionesDe && (
+        <AccionesRapidas
+          game={accionesDe}
+          platform={platformMap.get(accionesDe.platform)}
+          onClose={() => setAccionesDe(null)}
+          onOpen={openDetail}
+          onPatch={cambioRapido}
+        />
       )}
 
       {openGame && (

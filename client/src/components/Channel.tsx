@@ -1,3 +1,4 @@
+import { usePulsacionLarga } from '../lib/gestos';
 import type { Game, Platform } from '../lib/types';
 import { Stars } from './StarRating';
 
@@ -10,18 +11,31 @@ interface Props {
   vez?: number;
   /** Cuántas veces te lo has pasado en total. */
   veces?: number;
+  /** Menú de la pulsación larga (o del botón derecho). */
+  onQuickActions?: (game: Game) => void;
 }
 
 /**
  * Un "canal": la baldosa de la estantería. Carátula vertical de SteamGridDB
  * (formato Steam) dentro de un marco acristalado (formato Wii).
  */
-export function Channel({ game, platform, onOpen, showPlatform, vez = 1, veces = 1 }: Props) {
+export function Channel({ game, platform, onOpen, showPlatform, vez = 1, veces = 1, onQuickActions }: Props) {
   const { trophyStats } = game;
   const complete = trophyStats.total > 0 && trophyStats.unlocked === trophyStats.total;
+  const larga = usePulsacionLarga(onQuickActions ? () => onQuickActions(game) : undefined);
 
   return (
-    <button type="button" className="channel" onClick={() => onOpen(game)} title={game.title}>
+    <button
+      type="button"
+      className="channel"
+      title={game.title}
+      {...larga.props}
+      onClick={() => {
+        // El dedo que acaba de abrir el menú no tiene que abrir además la ficha.
+        if (larga.consumido()) return;
+        onOpen(game);
+      }}
+    >
       <div className="channel__screen">
         {game.art.grid ? (
           <img src={game.art.grid} alt="" loading="lazy" />

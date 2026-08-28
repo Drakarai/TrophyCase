@@ -1,0 +1,160 @@
+import { useEffect, useRef } from 'react';
+import { useCierreDeslizando } from '../lib/gestos';
+import { abrirPanel } from '../lib/sheetHistory';
+import type { Game, Platform } from '../lib/types';
+
+interface Props {
+  game: Game;
+  platform: Platform | undefined;
+  onClose: () => void;
+  /** Abrir la ficha completa. */
+  onOpen: (game: Game) => void;
+  /** Guardar un cambio suelto y avisar de lo que se hizo. */
+  onPatch: (game: Game, patch: Record<string, unknown>, mensaje: string) => void;
+}
+
+interface Accion {
+  clave: string;
+  icono: string;
+  texto: string;
+  hacer: () => void;
+}
+
+/**
+ * El menú que sale al dejar el dedo sobre una baldosa. Son las tres o cuatro
+ * cosas que se hacen a diario —marcar favorito, mover de estado— sin tener que
+ * abrir la ficha, esperar a que cargue y volver.
+ */
+export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Props) {
+  const cerrar = useRef(onClose);
+  cerrar.current = onClose;
+
+  const capa = useRef<HTMLDivElement>(null);
+  const hoja = useRef<HTMLDivElement>(null);
+  useCierreDeslizando({ capa, panel: hoja, onClose });
+
+  useEffect(() => {
+    const alPulsarTecla = (evento: KeyboardEvent) => {
+      if (evento.key === 'Escape') cerrar.current();
+    };
+    document.addEventListener('keydown', alPulsarTecla);
+    const overflowPrevio = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const cerrarPanel = abrirPanel(() => cerrar.current());
+    return () => {
+      document.removeEventListener('keydown', alPulsarTecla);
+      document.body.style.overflow = overflowPrevio;
+      cerrarPanel();
+    };
+  }, []);
+
+  const hoy = new Date();
+
+  const acciones: Accion[] = [];
+
+  acciones.push(
+    game.favorite
+      ? {
+          clave: 'quitar-favorito',
+          icono: '☆',
+          texto: 'Quitar de favoritos',
+          hacer: () => onPatch(game, { favorite: false }, `«${game.title}» ya no es favorito.`),
+        }
+      : {
+          clave: 'favorito',
+          icono: '★',
+          texto: 'Marcar como favorito',
+          hacer: () => onPatch(game, { favorite: true }, `«${game.title}» a favoritos.`),
+        },
+  );
+
+  if (game.status !== 'playing') {
+    acciones.push({
+      clave: 'jugando',
+      icono: '🎮',
+      texto: 'Lo estoy jugando',
+      hacer: () => onPatch(game, { status: 'playing' }, `«${game.title}» a «ahora jugando».`),
+    });
+  }
+
+  if (game.status !== 'beaten') {
+    acciones.push({
+      clave: 'pasado',
+      icono: '✓',
+      // Un pendiente que se marca aquí no tiene año todavía: se le pone hoy,
+      // que es lo que casi siempre acierta, y en la ficha se corrige.
+      texto: `Me lo he pasado (${hoy.getFullYear()})`,
+      hacer: () =>
+        onPatch(
+          game,
+          { status: 'beaten', year: hoy.getFullYear(), beatenAt: hoy.toISOString().slice(0, 10) },
+          `«${game.title}» a la estantería de ${hoy.getFullYear()}.`,
+        ),
+    });
+  }
+
+  if (game.status !== 'pending') {
+    acciones.push({
+      clave: 'pendiente',
+      icono: '📌',
+      texto: 'Moverlo a pendientes',
+      hacer: () => onPatch(game, { status: 'pending' }, `«${game.title}» a pendientes.`),
+    });
+  }
+
+  acciones.push({
+    clave: 'ficha',
+    icono: '›',
+    texto: 'Abrir la ficha',
+    hacer: () => onOpen(game),
+  });
+
+  return (
+    <div
+      className="overlay overlay--acciones"
+      ref={capa}
+      onMouseDown={(evento) => {
+        if (evento.target === evento.currentTarget) onClose();
+      }}
+    >
+      <div className="acciones" role="dialog" aria-modal="true" aria-label={`Acciones de ${game.title}`} ref={hoja}>
+        <span className="sheet__tirador" aria-hidden="true" />
+
+        <div className="acciones__cabecera">
+          {game.art.grid && <img className="acciones__cara" src={game.art.grid} alt="" />}
+          <div className="acciones__quien">
+            <p className="acciones__titulo">{game.title}</p>
+            <p className="acciones__pie">
+              {platform?.name ?? game.platform}
+              {game.status === 'beaten' && game.year !== null && ` · ${game.year}`}
+              {game.status === 'beaten' && game.year === null && ' · año desconocido'}
+              {game.status === 'playing' && ' · ahora jugando'}
+              {game.status === 'pending' && ' · pendiente'}
+            </p>
+          </div>
+        </div>
+
+        <div className="acciones__lista">
+          {acciones.map((accion) => (
+            <button
+              key={accion.clave}
+              type="button"
+              className="acciones__boton"
+              onClick={() => {
+                accion.hacer();
+                onClose();
+              }}
+            >
+              <span className="acciones__icono">{accion.icono}</span>
+              {accion.texto}
+            </button>
+          ))}
+        </div>
+
+        <button type="button" className="btn acciones__cancelar" onClick={onClose}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -793,6 +793,123 @@ a {
   padding: 20px;
 }
 
+/* El asa del panel. En el escritorio no pinta nada: allí se cierra con la ✕,
+   con Escape o pinchando fuera. */
+.sheet__tirador {
+  display: none;
+}
+
+/* --- menú de la pulsación larga --- */
+
+.overlay.overlay--acciones {
+  align-items: flex-end;
+  padding: 0;
+  /* Es un menú corto: nada que desplazar, y así el gesto de tirar hacia abajo
+     está disponible desde el primer píxel. */
+  overflow: hidden;
+  /* Más oscuro que el velo de los paneles: aquí el fondo no se tapa entero y
+     con el velo claro del tema Wii el menú se perdía. */
+  background: rgba(9, 20, 31, 0.45);
+}
+
+.acciones {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  padding: 18px 14px calc(14px + env(safe-area-inset-bottom));
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-lg);
+  animation: subir-menu 0.22s var(--ease-pop);
+}
+
+@keyframes subir-menu {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.acciones__cabecera {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.acciones__cara {
+  width: 46px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.acciones__quien {
+  min-width: 0;
+}
+
+.acciones__titulo {
+  margin: 0;
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.acciones__pie {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.acciones__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acciones__boton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  /* Alto de sobra para el pulgar: este menú se usa con una mano. */
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s var(--ease-soft), border-color 0.14s var(--ease-soft);
+}
+
+.acciones__boton:active {
+  background: var(--chrome);
+  border-color: var(--accent);
+}
+
+.acciones__icono {
+  width: 24px;
+  text-align: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.acciones__cancelar {
+  justify-content: center;
+  min-height: 46px;
+  font-weight: 700;
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -1738,6 +1855,23 @@ a {
     backdrop-filter: none;
   }
 
+  /* El asa que dice «tírame hacia abajo». */
+  .sheet__tirador {
+    display: block;
+    position: absolute;
+    top: max(6px, calc(env(safe-area-inset-top) - 6px));
+    left: 50%;
+    z-index: 8;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 999px;
+    /* Un gris medio: se ve tanto sobre la cabecera clara como sobre la
+       carátula a toda pantalla de la ficha. */
+    background: var(--text-faint);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);
+  }
+
   .sheet,
   .sheet--narrow {
     max-width: none;
@@ -1755,7 +1889,7 @@ a {
     top: 0;
     z-index: 5;
     padding: 12px 14px;
-    padding-top: max(12px, env(safe-area-inset-top));
+    padding-top: max(17px, env(safe-area-inset-top));
   }
 
   .sheet__title {
@@ -2184,4 +2318,148 @@ a {
 
 .selector__familia .card__title {
   margin-bottom: 6px;
+}
+
+/* ==========================================================================
+   Navegación en móvil
+   --------------------------------------------------------------------------
+   En un teléfono la estantería son varias pantallas de scroll, así que lo
+   importante es no tener que volver arriba para nada: la barra se queda fija,
+   la cabecera del año que estás mirando se pega debajo, y hay un atajo para
+   subir del todo.
+   ========================================================================== */
+
+:root {
+  --barra-movil: 56px;
+}
+
+.subir {
+  position: fixed;
+  right: 14px;
+  bottom: calc(100px + env(safe-area-inset-bottom));
+  z-index: 46;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--tile-bg);
+  color: var(--text-soft);
+  font-size: 21px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  animation: rise 0.2s var(--ease-pop);
+}
+
+.subir:active {
+  transform: scale(0.94);
+}
+
+@media (max-width: 760px) {
+  /* La barra vuelve a ser fija ahora que cabe en una sola fila. */
+  .topbar {
+    position: sticky;
+    top: 0;
+  }
+
+  .topbar__inner {
+    height: var(--barra-movil);
+    flex-wrap: nowrap;
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  /* El nombre escrito sobra: el trofeo ya identifica la app y ese hueco hace
+     falta para las pestañas. */
+  .topbar__nombre,
+  .topbar__clock {
+    display: none;
+  }
+
+  .topbar__actions {
+    order: 0;
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .topbar__actions .chip {
+    flex: 1;
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .topbar .btn--icon {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    font-size: 15px;
+  }
+
+  /* La cabecera del año se queda pegada bajo la barra mientras recorres su
+     contenido, así siempre sabes dónde estás y puedes plegarlo sin buscarlo. */
+  .year__head {
+    position: sticky;
+    top: var(--barra-movil);
+    z-index: 20;
+    margin: 0 -12px 12px;
+    padding: 8px 12px;
+    background: var(--bg);
+    background-image: var(--bg-image);
+    background-attachment: fixed;
+    box-shadow: 0 6px 10px -8px rgba(20, 40, 60, 0.45);
+  }
+
+  .year__plate {
+    font-size: 19px;
+    padding: 5px 14px;
+  }
+
+  /* Un año plegado no necesita separación: así el índice de años queda
+     compacto y se ve entero de un vistazo. */
+  .year:has(.year__caret--closed) {
+    margin-bottom: 8px;
+  }
+
+  .year:has(.year__caret--closed) .year__head {
+    margin-bottom: 0;
+    box-shadow: none;
+  }
+}
+
+/* El buscador de los filtros sobra en móvil: vive en la barra de arriba. */
+@media (max-width: 760px) {
+  .filters > .row > .field--grow {
+    display: none;
+  }
+
+  .filters > .row {
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 761px) {
+  /* En escritorio el buscador vive en los filtros y la lupa no pinta nada. */
+  .topbar__lupa {
+    display: none;
+  }
+
+  /* Aquí el menú del botón derecho no es una hoja que sube desde abajo, sino
+     un cuadro centrado como los demás diálogos. */
+  .overlay.overlay--acciones {
+    align-items: center;
+    padding: 26px;
+  }
+
+  .acciones {
+    border-radius: var(--radius-lg);
+    border-bottom: 1px solid var(--border);
+    padding: 16px;
+    animation: rise 0.2s var(--ease-pop);
+  }
 }
