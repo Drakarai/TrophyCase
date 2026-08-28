@@ -147,11 +147,13 @@ libraryRouter.post('/games/:id/replays', async (req, res, next) => {
       // Rejugar algo implica que lo has terminado: si estaba en curso o
       // pendiente, deja de estarlo.
       game.status = 'beaten';
-      const donde = platform ?? game.platform;
+      const donde = platform ?? game.replayingOn ?? game.platform;
       if (!game.versions.some((v) => v.platform === donde)) {
         applyPatch(game, { versions: [...game.versions, { platform: donde }] });
       }
       applyPatch(game, { replays: [...game.replays, { year, date, platform: donde }] });
+      // Apuntar la partida es darla por terminada: ya no la estás rejugando.
+      if (game.replayingOn === donde) applyPatch(game, { replayingOn: null });
     });
     if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     res.json({ game: { ...summarise(updated), trophies: updated.trophies } });
@@ -232,6 +234,7 @@ libraryRouter.delete('/games/:id/versions/:platform', async (req, res, next) => 
       for (const partida of game.replays) {
         if (partida.platform === platform) partida.platform = game.platform;
       }
+      if (game.replayingOn === platform) game.replayingOn = game.platform;
     });
     if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     if (error) return res.status(error.status).json({ error: error.message });

@@ -77,6 +77,11 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
               {game.status === 'playing' && <span className="pill pill--playing">🎮 Jugando</span>}
               {game.status === 'pending' && <span className="pill pill--pending">📌 Pendiente</span>}
               {game.status === 'beaten' && <span className="pill pill--accent">{game.year}</span>}
+              {game.replayingOn && (
+                <span className="pill pill--playing">
+                  🔁 Rejugando en {game.versions.find((v) => v.platform === game.replayingOn)?.platformName}
+                </span>
+              )}
               {game.status === 'beaten' && game.replays.length > 0 && (
                 <span className="pill pill--repeat">{game.replays.length + 1} veces</span>
               )}

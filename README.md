@@ -47,6 +47,12 @@ esquina.
   anterior recoloca las demás. Una vez sin año cuenta como la más antigua: si no
   te acuerdas de cuándo fue, es que hace tiempo. Las baldosas indican de cuál se trata
   («2.ª vez»).
+- **Rejugadas en curso.** Si estás rejugando algo ahora mismo, se marca y sale
+  en «Ahora jugando» con su distintivo — **sin perder su sitio en la
+  estantería**: ya te lo pasaste en su año y eso sigue siendo verdad. Se elige
+  en qué plataforma, así que sus logros de esa versión se pueden ir
+  sincronizando mientras juegas. Al apuntar que te lo has vuelto a pasar, la
+  partida se guarda ahí y la rejugada se da por cerrada sola.
 - **Nota de 0 a 5 estrellas, con medias.** Pulsa la mitad izquierda de una
   estrella para media, la derecha para entera. Volver a pulsar la misma nota la
   quita.

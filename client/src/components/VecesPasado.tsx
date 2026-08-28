@@ -27,7 +27,12 @@ interface Partida {
 }
 
 /** Qué está haciendo el formulario: nada, apuntar una nueva, o editar una. */
-type Formulario = null | { modo: 'nueva' } | { modo: 'editar'; partida: Partida };
+type Formulario =
+  | null
+  | { modo: 'nueva' }
+  | { modo: 'editar'; partida: Partida }
+  /** Eligiendo en qué plataforma la estás rejugando ahora mismo. */
+  | { modo: 'rejugando' };
 
 /** Cómo se lee una partida: con día si lo hay, si no el año, si no nada. */
 function describirPartida(partida: Partida): string {
@@ -91,9 +96,10 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
 
   function abrirNueva() {
     setAnio(new Date().getFullYear());
-    setDia('');
-    // Lo normal es rejugarlo donde ya lo tienes; si fue en otra, se cambia.
-    setDonde(game.platform);
+    setDia(new Date().toISOString().slice(0, 10));
+    // Si venías rejugándolo, es esa partida la que estás cerrando; si no, lo
+    // normal es rejugarlo donde ya lo tienes.
+    setDonde(game.replayingOn ?? game.platform);
     setEligiendoConsola(false);
     setFormulario({ modo: 'nueva' });
   }
@@ -107,7 +113,8 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
   }
 
   function guardar() {
-    if (!formulario) return;
+    // El de «rejugando» no guarda nada: se resuelve al elegir la plataforma.
+    if (!formulario || formulario.modo === 'rejugando') return;
     setGuardando(true);
     const fecha = dia || null;
 
@@ -185,10 +192,59 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
         ))}
       </ol>
 
+      {game.replayingOn && (
+        <div className="rejugando-ahora">
+          <span className="playing__pulse" />
+          <span>
+            Lo estás rejugando en <b>{nombreDe(game.replayingOn)}</b>. Sigue en su año de siempre, y además sale en
+            «Ahora jugando» hasta que lo termines.
+          </span>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => api.setReplaying(game.id, null).then(onChange).catch(fallo)}
+          >
+            Ya no
+          </button>
+        </div>
+      )}
+
       {formulario === null ? (
-        <button type="button" className="btn btn--sm" style={{ marginTop: 10 }} onClick={abrirNueva}>
-          🔁 Me lo he vuelto a pasar
-        </button>
+        <div className="row row--wrap" style={{ marginTop: 10 }}>
+          <button type="button" className="btn btn--sm" onClick={abrirNueva}>
+            {game.replayingOn ? '🏆 Ya me lo he vuelto a pasar' : '🔁 Me lo he vuelto a pasar'}
+          </button>
+          {!game.replayingOn && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => setFormulario({ modo: 'rejugando' })}
+            >
+              ▶️ Lo estoy rejugando ahora
+            </button>
+          )}
+        </div>
+      ) : formulario.modo === 'rejugando' ? (
+        <div className="rejugada">
+          <span className="setting__label">¿Dónde lo estás rejugando?</span>
+          <p className="muted" style={{ margin: '4px 0 10px' }}>
+            No pierde su sitio en la estantería: sigue estando pasado en su año. Sólo se marca que lo tienes entre
+            manos, y sus trofeos de esa plataforma se pueden ir sincronizando mientras juegas.
+          </p>
+          <SelectorConsola
+            platforms={platforms}
+            families={families}
+            valor={game.platform}
+            sugeridas={game.availablePlatforms.map((slug) => ({ slug, sources: ['steamgriddb'] }))}
+            onChange={(slug) => {
+              cerrar();
+              api.setReplaying(game.id, slug).then(onChange).catch(fallo);
+            }}
+          />
+          <button type="button" className="btn btn--ghost btn--sm" style={{ marginTop: 10 }} onClick={cerrar}>
+            Cancelar
+          </button>
+        </div>
       ) : (
         <div className="rejugada">
           <div className="row row--wrap">

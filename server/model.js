@@ -263,6 +263,7 @@ export function buildGame(body) {
     favorite: Boolean(body?.favorite),
     beatenAt: parseDate(body?.beatenAt),
     replays: parseReplays(body?.replays, platform),
+    replayingOn: null,
     art: parseArt(body?.art),
     sources: parseSources(body?.sources),
     // El alta puede traer ya los enlaces de la consola elegida (el asistente
@@ -272,6 +273,36 @@ export function buildGame(body) {
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * Rejugar un juego que ya te pasaste no es «volver a jugarlo» en el sentido de
+ * los estados: sigue estando pasado y sigue ocupando su sitio en la estantería.
+ * Lo único que hay de nuevo es que ahora mismo lo tienes entre manos, y en qué
+ * plataforma, para que se vean subir los trofeos de esa versión.
+ *
+ * Sólo tiene sentido en un juego pasado: lo pendiente y lo que estás jugando
+ * por primera vez ya se cuentan con el estado.
+ *
+ * @param {any} game @param {unknown} valor
+ */
+function ponerRejugando(game, valor) {
+  if (valor === null || valor === undefined || valor === '' || valor === false) {
+    game.replayingOn = null;
+    return;
+  }
+  // `true` significa «aquí donde está»: la versión principal.
+  const destino = valor === true ? game.versions[0].platform : valor;
+  if (!isPlatform(destino)) throw new ValidationError('Esa plataforma no existe.');
+  if (game.status !== 'beaten') {
+    throw new ValidationError('Rejugar es para juegos que ya te has pasado.');
+  }
+  // Si es una plataforma nueva, su versión se crea aquí: así puedes traerte sus
+  // logros y verlos subir mientras juegas.
+  if (!game.versions.some((v) => v.platform === destino)) {
+    game.versions = parseVersiones([...game.versions, { platform: destino }], game.platform);
+  }
+  game.replayingOn = destino;
 }
 
 /**
@@ -291,6 +322,7 @@ function cambiarPlataformaPrincipal(game, destino) {
   }
   game.versions[0].platform = destino;
   game.platform = destino;
+  if (game.replayingOn === origen) game.replayingOn = destino;
   for (const trofeo of game.trophies ?? []) {
     if (trofeo.platform === origen) trofeo.platform = destino;
   }
@@ -310,7 +342,12 @@ export function applyPatch(game, patch) {
     game.sortKey = sortKey(game.title);
   }
   if ('year' in patch) game.year = parseYear(patch.year);
-  if ('status' in patch) game.status = parseStatus(patch.status);
+  if ('status' in patch) {
+    game.status = parseStatus(patch.status);
+    // Dejar de estar pasado deja de ser una rejugada: lo que hay entonces es
+    // una partida a secas, que es lo que dice el estado.
+    if (game.status !== 'beaten') game.replayingOn = null;
+  }
   if ('platform' in patch) cambiarPlataformaPrincipal(game, parsePlatform(patch.platform));
   if ('availablePlatforms' in patch) game.availablePlatforms = normalisePlatforms(patch.availablePlatforms);
   if ('review' in patch) game.review = parseText(patch.review, 20_000, 'La reseña');
@@ -318,6 +355,7 @@ export function applyPatch(game, patch) {
   if ('favorite' in patch) game.favorite = Boolean(patch.favorite);
   if ('beatenAt' in patch) game.beatenAt = parseDate(patch.beatenAt);
   if ('replays' in patch) game.replays = parseReplays(patch.replays, game.platform);
+  if ('replayingOn' in patch) ponerRejugando(game, patch.replayingOn);
   if ('art' in patch) mergeArt(game.art, patch.art);
   if ('sources' in patch) game.sources = parseSources({ ...game.sources, ...patch.sources });
   if ('versions' in patch) {
@@ -401,6 +439,9 @@ export function hydrateGame(game) {
   for (const trofeo of game.trophies) {
     if (!isPlatform(trofeo.platform) || !existentes.has(trofeo.platform)) trofeo.platform = game.platform;
   }
+
+  // Una rejugada en curso apunta a una versión que exista y a un juego pasado.
+  if (game.status !== 'beaten' || !existentes.has(game.replayingOn)) game.replayingOn = null;
 
   game.review ??= '';
   game.favorite = Boolean(game.favorite);

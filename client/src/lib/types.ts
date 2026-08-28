@@ -92,6 +92,12 @@ export interface Game {
   favorite: boolean;
   beatenAt: string | null;
   replays: Replay[];
+  /**
+   * En qué plataforma lo estás rejugando ahora mismo, o `null`. Sigue contando
+   * como pasado —no pierde su sitio en la estantería—, pero además sale en
+   * «Ahora jugando» mientras dure.
+   */
+  replayingOn: string | null;
   art: Art;
   sources: Sources;
   /** Siempre al menos una; la primera es la principal. */

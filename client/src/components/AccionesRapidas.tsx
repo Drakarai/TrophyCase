@@ -13,6 +13,9 @@ interface Props {
   onPatch: (game: Game, patch: Record<string, unknown>, mensaje: string) => void;
 }
 
+/** Cuánto se ignora el fondo tras abrirse, en ms. */
+const GRACIA_TRAS_ABRIR = 400;
+
 interface Accion {
   clave: string;
   icono: string;
@@ -32,6 +35,16 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
   const capa = useRef<HTMLDivElement>(null);
   const hoja = useRef<HTMLDivElement>(null);
   useCierreDeslizando({ capa, panel: hoja, onClose });
+
+  /**
+   * El menú lo abre una pulsación larga, y esa pulsación termina con el dedo
+   * levantándose donde estaba la baldosa, que para entonces ya está tapada por
+   * este fondo. Ese clic llegaría aquí como «has pinchado fuera» y lo cerraría
+   * al instante: el gesto que abre algo no puede cerrarlo, así que durante un
+   * momento no se hace caso al fondo.
+   */
+  const abiertoEn = useRef(Date.now());
+  const reciente = () => Date.now() - abiertoEn.current < GRACIA_TRAS_ABRIR;
 
   useEffect(() => {
     const alPulsarTecla = (evento: KeyboardEvent) => {
@@ -68,7 +81,27 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
         },
   );
 
-  if (game.status !== 'playing') {
+  // Un juego pasado no «vuelve a jugarse»: se rejuega, y eso no le quita su
+  // sitio en la estantería. Volver al estado de jugando sí, y para eso está su
+  // botón en la ficha.
+  if (game.status === 'beaten') {
+    acciones.push(
+      game.replayingOn
+        ? {
+            clave: 'dejar-rejugar',
+            icono: '⏹️',
+            texto: 'Ya no lo estoy rejugando',
+            hacer: () => onPatch(game, { replayingOn: null }, `«${game.title}» ya no consta como rejugada.`),
+          }
+        : {
+            clave: 'rejugar',
+            icono: '🔁',
+            texto: `Lo estoy rejugando (${platform?.name ?? game.platform})`,
+            hacer: () =>
+              onPatch(game, { replayingOn: game.platform }, `«${game.title}» consta como rejugada en curso.`),
+          },
+    );
+  } else if (game.status !== 'playing') {
     acciones.push({
       clave: 'jugando',
       icono: '🎮',
@@ -114,6 +147,7 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
       className="overlay overlay--acciones"
       ref={capa}
       onMouseDown={(evento) => {
+        if (reciente()) return;
         if (evento.target === evento.currentTarget) onClose();
       }}
     >
@@ -127,6 +161,7 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
             <p className="acciones__pie">
               {platform?.name ?? game.platform}
               {game.status === 'beaten' && game.year !== null && ` · ${game.year}`}
+              {game.replayingOn && ' · rejugando'}
               {game.status === 'beaten' && game.year === null && ' · año desconocido'}
               {game.status === 'playing' && ' · ahora jugando'}
               {game.status === 'pending' && ' · pendiente'}

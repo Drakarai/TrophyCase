@@ -19,13 +19,25 @@ interface Props {
    * las dos enseñarían el total del juego, que no es de ninguna de ellas.
    */
   stats?: TrophyStats;
+  /** Lo estás rejugando ahora mismo: se dice, porque además sale en su año. */
+  rejugando?: boolean;
 }
 
 /**
  * Un "canal": la baldosa de la estantería. Carátula vertical de SteamGridDB
  * (formato Steam) dentro de un marco acristalado (formato Wii).
  */
-export function Channel({ game, platform, onOpen, showPlatform, vez = 1, veces = 1, onQuickActions, stats }: Props) {
+export function Channel({
+  game,
+  platform,
+  onOpen,
+  showPlatform,
+  vez = 1,
+  veces = 1,
+  onQuickActions,
+  stats,
+  rejugando,
+}: Props) {
   const trophyStats = stats ?? game.trophyStats;
   const complete = trophyStats.total > 0 && trophyStats.unlocked === trophyStats.total;
   const larga = usePulsacionLarga(onQuickActions ? () => onQuickActions(game) : undefined);
@@ -51,6 +63,7 @@ export function Channel({ game, platform, onOpen, showPlatform, vez = 1, veces =
         <span className="channel__gloss" />
         <span className="channel__crown">
           {/* Un juego rejugado sale en varios años: conviene decir cuál es cuál. */}
+          {rejugando && <span className="pill pill--repeat">🔁 Rejugando</span>}
           {veces > 1 && <span className="pill pill--repeat">{vez}.ª vez</span>}
           {game.favorite && <span className="pill pill--gold">★</span>}
           {complete && <span className="pill pill--gold">100%</span>}

@@ -5,6 +5,7 @@ import {
   compararAnios,
   etiquetaAnio,
   expandirApariciones,
+  versionDe,
   groupByPlatformThenYear,
   groupByYearThenPlatform,
   type SortMode,
@@ -256,10 +257,19 @@ export function App() {
     });
   }, [games, query, platformFilter, yearFilter, onlyFavorites]);
 
-  // Lo que estás jugando va en su propia sección arriba de la estantería: no
-  // tiene año todavía, así que no encaja en la agrupación por años.
+  /**
+   * Lo que tienes entre manos, arriba de la estantería: lo que estás jugando
+   * por primera vez (que no tiene año todavía) y lo que estás rejugando.
+   *
+   * Una rejugada NO le quita su sitio en la estantería al juego: ya te lo
+   * pasaste en su año, y eso no deja de ser verdad porque lo hayas vuelto a
+   * empezar. Sale en los dos lados.
+   */
   const jugando = useMemo(
-    () => visible.filter((game) => game.status === 'playing').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    () =>
+      visible
+        .filter((game) => game.status === 'playing' || Boolean(game.replayingOn))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     [visible],
   );
   const pendientes = useMemo(
@@ -711,7 +721,11 @@ export function App() {
                 <Channel
                   key={game.id}
                   game={game}
-                  platform={platformMap.get(game.platform)}
+                  // Si lo estás rejugando, lo que importa es la versión que
+                  // tienes entre manos, no la principal.
+                  platform={platformMap.get(game.replayingOn ?? game.platform)}
+                  stats={versionDe(game, game.replayingOn ?? game.platform)?.trophyStats}
+                  rejugando={Boolean(game.replayingOn)}
                   onOpen={openDetail}
                   onQuickActions={setAccionesDe}
                   showPlatform

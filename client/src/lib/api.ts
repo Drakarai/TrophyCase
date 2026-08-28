@@ -102,6 +102,12 @@ export const api = {
   deleteReplay: (id: string, indice: number) =>
     request<{ game: GameDetail }>(`/games/${id}/replays/${indice}`, { method: 'DELETE' }).then((r) => r.game),
 
+  /** Empezar (o dejar) una rejugada en curso. `null` = ya no lo estoy rejugando. */
+  setReplaying: (id: string, platform: string | null) =>
+    request<{ game: GameDetail }>(`/games/${id}`, { method: 'PATCH', body: json({ replayingOn: platform }) }).then(
+      (r) => r.game,
+    ),
+
   // --- versiones (una por plataforma en la que te lo has jugado) ---
   addVersion: (id: string, platform: string) =>
     request<{ game: GameDetail }>(`/games/${id}/versions`, { method: 'POST', body: json({ platform }) }).then(
