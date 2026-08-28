@@ -267,6 +267,14 @@ export function App() {
   // cuántos están puestos: si no, no se ve que la lista está recortada.
   const pendientesTotal = useMemo(() => games.filter((g) => g.status === 'pending').length, [games]);
 
+  // Las consolas que más aparecen en tu biblioteca. Al añadir un juego suelen
+  // ser las que buscas, y así no hay que recorrer la lista entera cada vez.
+  const consolasFrecuentes = useMemo(() => {
+    const cuenta = new Map<string, number>();
+    for (const game of games) cuenta.set(game.platform, (cuenta.get(game.platform) ?? 0) + 1);
+    return [...cuenta.entries()].sort((a, b) => b[1] - a[1]).map(([slug]) => slug);
+  }, [games]);
+
   const activeFilters = (yearFilter ? 1 : 0) + (platformFilter ? 1 : 0) + (onlyFavorites ? 1 : 0);
 
   /** Relee de una vez el progreso de todos los juegos con trofeos enganchados. */
@@ -727,6 +735,7 @@ export function App() {
         <AddGameWizard
           platforms={platforms}
           families={families}
+          consolasFrecuentes={consolasFrecuentes}
           notify={notify}
           onClose={() => setOverlay(null)}
           onCreated={(game) => {

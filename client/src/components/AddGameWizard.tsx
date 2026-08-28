@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/api';
-import { describeSources } from '../lib/format';
 import type { ArtImage, CandidateDetail, GameDetail, Platform, SearchResult } from '../lib/types';
 import { Sheet } from './Sheet';
+import { SelectorConsola } from './SelectorConsola';
 import { StarInput } from './StarRating';
 import type { Notify } from './Toasts';
 
 interface Props {
   platforms: Platform[];
   families: string[];
+  /** Las consolas que más usas, para tenerlas a mano al elegir. */
+  consolasFrecuentes: string[];
   onClose: () => void;
   onCreated: (game: GameDetail) => void;
   notify: Notify;
@@ -25,7 +27,14 @@ const STEP_LABELS: Record<Step, string> = {
 
 const STEP_ORDER: Step[] = ['buscar', 'consola', 'ficha', 'caratula'];
 
-export function AddGameWizard({ platforms, families, onClose, onCreated, notify }: Props) {
+export function AddGameWizard({
+  platforms,
+  families,
+  consolasFrecuentes,
+  onClose,
+  onCreated,
+  notify,
+}: Props) {
   const [step, setStep] = useState<Step>('buscar');
 
   // --- paso 1: búsqueda ---
@@ -38,7 +47,6 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
   const [candidate, setCandidate] = useState<CandidateDetail | null>(null);
   const [loadingCandidate, setLoadingCandidate] = useState(false);
   const [platform, setPlatform] = useState<string | null>(null);
-  const [showAllPlatforms, setShowAllPlatforms] = useState(false);
 
   // --- paso 3: tu ficha ---
   const [status, setStatus] = useState<'beaten' | 'playing' | 'pending'>('beaten');
@@ -53,8 +61,6 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
   const [grids, setGrids] = useState<ArtImage[] | null>(null);
   const [chosenGrid, setChosenGrid] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const platformMap = useMemo(() => new Map(platforms.map((p) => [p.slug, p])), [platforms]);
 
   // Búsqueda con freno: no se dispara en cada tecla.
   useEffect(() => {
@@ -140,7 +146,6 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
     }
   }
 
-  const candidateSlugs = new Set(candidate?.platforms.candidates.map((c) => c.slug) ?? []);
   const canContinue = step === 'consola' ? Boolean(platform) : true;
 
   return (
@@ -227,71 +232,20 @@ export function AddGameWizard({ platforms, families, onClose, onCreated, notify 
                   <strong>¿En qué consola te lo has pasado?</strong> Es la que decide el subapartado dentro del año.
                 </p>
 
-                {candidate.platforms.candidates.length > 0 && (
-                  <div className="platform-grid" style={{ marginBottom: 14 }}>
-                    {candidate.platforms.candidates.map((entry) => {
-                      const info = platformMap.get(entry.slug);
-                      return (
-                        <button
-                          key={entry.slug}
-                          type="button"
-                          className="platform-card"
-                          aria-pressed={platform === entry.slug}
-                          onClick={() => setPlatform(entry.slug)}
-                        >
-                          <span className="platform-card__dot" style={{ background: info?.accent ?? '#888' }} />
-                          <span>
-                            {info?.name ?? entry.slug}
-                            <br />
-                            <span className="platform-card__sub">{describeSources(entry.sources)}</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
                 {candidate.platforms.notes.map((note) => (
                   <div className="note" key={note}>
                     {note}
                   </div>
                 ))}
 
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  onClick={() => setShowAllPlatforms((v) => !v)}
-                >
-                  {showAllPlatforms ? 'Ocultar el resto' : 'No está en la lista — ver todas las consolas'}
-                </button>
-
-                {showAllPlatforms && (
-                  <div style={{ marginTop: 12 }}>
-                    {families.map((family) => {
-                      const list = platforms.filter((p) => p.family === family && !candidateSlugs.has(p.slug));
-                      if (list.length === 0) return null;
-                      return (
-                        <div key={family} style={{ marginBottom: 12 }}>
-                          <div className="card__title">{family}</div>
-                          <div className="chips">
-                            {list.map((p) => (
-                              <button
-                                key={p.slug}
-                                type="button"
-                                className="chip"
-                                aria-pressed={platform === p.slug}
-                                onClick={() => setPlatform(p.slug)}
-                              >
-                                <span className="chip__dot" style={{ background: p.accent }} />
-                                {p.name}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                <SelectorConsola
+                  platforms={platforms}
+                  families={families}
+                  valor={platform}
+                  onChange={setPlatform}
+                  sugeridas={candidate.platforms.candidates}
+                  frecuentes={consolasFrecuentes}
+                />
               </>
             )}
           </>

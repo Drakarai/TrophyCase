@@ -105,23 +105,23 @@ async function resolvePlatforms(title, steamAppId, hints) {
   /** @type {string[]} */
   const notes = [];
 
-  const jobs = [];
+  // Sólo IGDB sabe de verdad en qué consolas salió un juego. Lo que aporta
+  // SteamGridDB son tiendas, así que sin IGDB casi todo acaba en «PC».
   if (providers.igdb) {
-    jobs.push(
-      igdb
-        .findPlatforms(title, { steamAppId })
-        .then((result) => {
-          for (const slug of result.platforms) add(slug, 'igdb');
-        })
-        .catch((err) => notes.push(`IGDB no pudo responder: ${err.message}`)),
-    );
+    try {
+      const resultado = await igdb.findPlatforms(title, { steamAppId });
+      for (const slug of resultado.platforms) add(slug, 'igdb');
+      if (resultado.platforms.length === 0) {
+        notes.push('IGDB no encontró este juego, así que elige tú la consola.');
+      }
+    } catch (err) {
+      notes.push(`IGDB no pudo responder (${err.message}). Elige tú la consola.`);
+    }
   } else {
     notes.push(
-      'IGDB no está configurado, así que la lista de consolas es la que se puede deducir de SteamGridDB y RetroAchievements. Puedes elegir cualquier otra a mano.',
+      'Para que reconozca solo en qué consolas salió un juego hace falta IGDB, que es gratis y se configura en Ajustes. Sin él sólo se puede deducir el PC, así que elige tú la consola: están todas aquí abajo.',
     );
   }
-
-  await Promise.all(jobs);
 
   const candidates = normalisePlatforms([...found.keys()]).map((slug) => ({
     slug,

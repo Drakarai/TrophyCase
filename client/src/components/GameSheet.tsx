@@ -4,6 +4,7 @@ import { formatDate } from '../lib/format';
 import type { ArtImage, ArtType, GameDetail, Platform, ProviderStatus } from '../lib/types';
 import { Sheet } from './Sheet';
 import { StarInput } from './StarRating';
+import { SelectorConsola } from './SelectorConsola';
 import { TrophyPanel } from './TrophyPanel';
 import { VecesPasado } from './VecesPasado';
 import type { Notify } from './Toasts';
@@ -167,42 +168,19 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
 
             {editingPlatform && (
               <div style={{ marginTop: 12 }}>
-                <p className="muted" style={{ marginBottom: 8 }}>
-                  Mover a otro subapartado. Marcadas en azul, las consolas en las que consta que salió el juego.
+                <p className="muted" style={{ marginBottom: 10 }}>
+                  Mover a otro subapartado.
                 </p>
-                {families.map((family) => {
-                  const list = platforms.filter((p) => p.family === family);
-                  if (list.length === 0) return null;
-                  return (
-                    <div key={family} style={{ marginBottom: 10 }}>
-                      <div className="card__title" style={{ marginBottom: 6 }}>
-                        {family}
-                      </div>
-                      <div className="chips">
-                        {list.map((p) => (
-                          <button
-                            key={p.slug}
-                            type="button"
-                            className="chip"
-                            aria-pressed={game.platform === p.slug}
-                            style={
-                              game.availablePlatforms.includes(p.slug) && game.platform !== p.slug
-                                ? { borderColor: 'var(--accent)', color: 'var(--accent-text)' }
-                                : undefined
-                            }
-                            onClick={() => {
-                              setEditingPlatform(false);
-                              void patch({ platform: p.slug });
-                            }}
-                          >
-                            <span className="chip__dot" style={{ background: p.accent }} />
-                            {p.name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
+                <SelectorConsola
+                  platforms={platforms}
+                  families={families}
+                  valor={game.platform}
+                  sugeridas={game.availablePlatforms.map((slug) => ({ slug, sources: ['steamgriddb'] }))}
+                  onChange={(slug) => {
+                    setEditingPlatform(false);
+                    void patch({ platform: slug });
+                  }}
+                />
               </div>
             )}
           </div>

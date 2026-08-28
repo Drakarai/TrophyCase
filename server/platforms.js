@@ -200,13 +200,23 @@ export function platformFromRaConsoleName(consoleName) {
 }
 
 /**
- * Las "plataformas" de SteamGridDB son tiendas de PC, no consolas: todas menos
- * la eShop implican PC.
+ * Las "plataformas" de SteamGridDB son tiendas, no consolas, así que dicen muy
+ * poco: casi todas implican simplemente PC. La única que apunta a una consola
+ * es la eShop de Nintendo, y aun así sin decir cuál —Switch, Wii U o 3DS—, por
+ * lo que se sugiere la más probable a día de hoy.
+ *
+ * Para saber de verdad en qué consolas salió un juego hace falta IGDB.
+ *
  * @param {unknown} types
  * @returns {string[]}
  */
 export function platformsFromSgdbTypes(types) {
   if (!Array.isArray(types)) return [];
-  const pcStores = new Set(['steam', 'gog', 'egs', 'origin', 'bnet', 'uplay', 'flashpoint']);
-  return types.some((t) => pcStores.has(String(t))) ? ['pc'] : [];
+  const tiendas = new Set(types.map((t) => String(t)));
+  const pcStores = ['steam', 'gog', 'egs', 'origin', 'bnet', 'uplay', 'flashpoint'];
+  /** @type {string[]} */
+  const slugs = [];
+  if (pcStores.some((tienda) => tiendas.has(tienda))) slugs.push('pc');
+  if (tiendas.has('eshop')) slugs.push('switch');
+  return slugs;
 }

@@ -200,9 +200,14 @@ cada una) o como variables de entorno.
 Sin la de SteamGridDB no se pueden añadir juegos. El resto sólo apagan funciones
 concretas, y la app te lo dice en su sitio en vez de fallar sin más.
 
-**Sobre IGDB:** es quien mejor contesta a «¿en qué consolas salió este juego?».
-Sin ella, TrophyCase deduce las plataformas de SteamGridDB (que sólo distingue
-tiendas de PC) y tú eliges cualquier consola a mano.
+**Sobre IGDB:** es la única fuente que sabe de verdad en qué consolas salió un
+juego. Lo que SteamGridDB llama «plataformas» son tiendas (Steam, GOG, Epic…),
+así que sin IGDB casi todo se deduce como «PC». Configurarla es gratis y lleva
+cinco minutos.
+
+En cualquier caso nunca te bloquea: al elegir consola están **todas** a la vista,
+agrupadas por familia y con buscador, con las detectadas destacadas arriba y las
+que más usas a mano.
 
 **Sobre RetroAchievements:** su API no tiene búsqueda global por título, sólo
 consola por consola. Por eso al enlazar un juego se busca únicamente en la

@@ -2165,3 +2165,23 @@ a {
 .veces__editar:hover {
   color: var(--accent-text);
 }
+
+/* --------------------------------------------------------------------------
+   Selector de consola
+   -------------------------------------------------------------------------- */
+
+.selector__bloque {
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  border: 1px solid var(--border);
+}
+
+.selector__familia {
+  margin-bottom: 12px;
+}
+
+.selector__familia .card__title {
+  margin-bottom: 6px;
+}
