@@ -125,20 +125,61 @@ function mergeArt(actual, incoming) {
   return actual;
 }
 
+const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+const txt = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+/**
+ * Enlaces que valen para el juego entero, da igual en qué plataforma te lo
+ * jugaras: de dónde salen sus imágenes y quién sabe en qué consolas existe.
+ */
 function parseSources(value) {
   const src = value && typeof value === 'object' ? value : {};
-  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
-  const txt = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   return {
     steamgriddbId: num(src.steamgriddbId),
-    steamAppId: num(src.steamAppId),
-    retroAchievementsId: num(src.retroAchievementsId),
     igdbId: num(src.igdbId),
+  };
+}
+
+/** Los enlaces a servicios de logros, que sí son de UNA plataforma concreta. */
+function parseEnlaces(src) {
+  return {
+    steamAppId: num(src?.steamAppId),
+    retroAchievementsId: num(src?.retroAchievementsId),
     // PSN identifica cada juego con algo como «NPWR12345_00», y necesita saber
     // si es de PS5 (trophy2) o de PS3/PS4/Vita (trophy) para pedir sus trofeos.
-    psnNpCommunicationId: txt(src.psnNpCommunicationId, 40),
-    psnServiceName: src.psnServiceName === 'trophy2' ? 'trophy2' : src.psnNpCommunicationId ? 'trophy' : null,
+    psnNpCommunicationId: txt(src?.psnNpCommunicationId, 40),
+    psnServiceName: src?.psnServiceName === 'trophy2' ? 'trophy2' : src?.psnNpCommunicationId ? 'trophy' : null,
   };
+}
+
+/**
+ * Las versiones de un juego: una por cada plataforma en la que te lo has
+ * jugado. Cada una lleva sus propios trofeos y su propio enlace al servicio
+ * que los da, porque los logros de Steam y los de PS4 del mismo juego no son
+ * los mismos ni se llevan el mismo progreso.
+ *
+ * La plataforma hace de identificador: jugártelo dos veces en PS4 es la misma
+ * versión, y ahí es donde tiene sentido que el progreso se siga actualizando.
+ * La primera de la lista es la principal, la que da nombre al juego.
+ *
+ * @param {unknown} value
+ * @param {string} [plataformaBase] con qué rellenar si no viene ninguna
+ */
+export function parseVersiones(value, plataformaBase) {
+  const entradas = Array.isArray(value) ? value : [];
+  /** @type {Map<string, any>} */
+  const porPlataforma = new Map();
+  for (const entrada of entradas) {
+    const plataforma = entrada?.platform;
+    if (typeof plataforma !== 'string' || !isPlatform(plataforma)) continue;
+    // Si se cuela repetida, mandan los datos de la primera.
+    if (porPlataforma.has(plataforma)) continue;
+    porPlataforma.set(plataforma, { platform: plataforma, ...parseEnlaces(entrada) });
+  }
+  if (porPlataforma.size === 0 && plataformaBase) {
+    porPlataforma.set(plataformaBase, { platform: plataformaBase, ...parseEnlaces(null) });
+  }
+  return [...porPlataforma.values()].slice(0, 20);
 }
 
 /**
@@ -150,12 +191,15 @@ function parseSources(value) {
  *
  * @param {unknown} value
  */
-export function parseReplays(value) {
+export function parseReplays(value, plataformaBase) {
   if (!Array.isArray(value)) return [];
   return value
     .map((entrada) => ({
       year: parseYear(entrada?.year),
       date: parseDate(entrada?.date),
+      // En qué versión fue esta partida. Lo de antes de que existieran las
+      // versiones cae en la principal, que es donde estaba.
+      platform: isPlatform(entrada?.platform) ? entrada.platform : plataformaBase ?? null,
     }))
     // De más antigua a más reciente, que es como se leen. Las que no tienen
     // año van al final: no se pueden situar en el tiempo.
@@ -218,13 +262,41 @@ export function buildGame(body) {
     rating: parseRating(body?.rating),
     favorite: Boolean(body?.favorite),
     beatenAt: parseDate(body?.beatenAt),
-    replays: parseReplays(body?.replays),
+    replays: parseReplays(body?.replays, platform),
     art: parseArt(body?.art),
     sources: parseSources(body?.sources),
+    // El alta puede traer ya los enlaces de la consola elegida (el asistente
+    // los conoce), así que la versión principal se construye con ellos.
+    versions: parseVersiones([{ platform, ...(body?.sources ?? {}) }, ...(body?.versions ?? [])], platform),
     trophies: [],
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * Cambiar «la consola del juego» es en realidad renombrar su versión
+ * principal: lo que estaba archivado en PS4 pasa a estarlo en PS5, y con ello
+ * sus trofeos y las veces que te lo pasaste en ella.
+ *
+ * @param {any} game @param {string} destino
+ */
+function cambiarPlataformaPrincipal(game, destino) {
+  const origen = game.versions?.[0]?.platform ?? game.platform;
+  if (destino === origen) return;
+  if ((game.versions ?? []).some((v) => v.platform === destino)) {
+    throw new ValidationError(
+      `Ya tienes una versión de este juego en esa plataforma. Si quieres juntarlas, borra una primero.`,
+    );
+  }
+  game.versions[0].platform = destino;
+  game.platform = destino;
+  for (const trofeo of game.trophies ?? []) {
+    if (trofeo.platform === origen) trofeo.platform = destino;
+  }
+  for (const partida of game.replays ?? []) {
+    if (partida.platform === origen) partida.platform = destino;
+  }
 }
 
 /**
@@ -239,17 +311,18 @@ export function applyPatch(game, patch) {
   }
   if ('year' in patch) game.year = parseYear(patch.year);
   if ('status' in patch) game.status = parseStatus(patch.status);
-  if ('platform' in patch) game.platform = parsePlatform(patch.platform);
+  if ('platform' in patch) cambiarPlataformaPrincipal(game, parsePlatform(patch.platform));
   if ('availablePlatforms' in patch) game.availablePlatforms = normalisePlatforms(patch.availablePlatforms);
   if ('review' in patch) game.review = parseText(patch.review, 20_000, 'La reseña');
   if ('rating' in patch) game.rating = parseRating(patch.rating);
   if ('favorite' in patch) game.favorite = Boolean(patch.favorite);
   if ('beatenAt' in patch) game.beatenAt = parseDate(patch.beatenAt);
-  if ('replays' in patch) game.replays = parseReplays(patch.replays);
+  if ('replays' in patch) game.replays = parseReplays(patch.replays, game.platform);
   if ('art' in patch) mergeArt(game.art, patch.art);
-  if ('sources' in patch) {
-    const next = parseSources({ ...game.sources, ...patch.sources });
-    game.sources = next;
+  if ('sources' in patch) game.sources = parseSources({ ...game.sources, ...patch.sources });
+  if ('versions' in patch) {
+    game.versions = parseVersiones(patch.versions, game.platform);
+    game.platform = game.versions[0].platform;
   }
   // La plataforma elegida siempre debe figurar entre las disponibles.
   if (game.platform && !game.availablePlatforms.includes(game.platform)) {
@@ -285,6 +358,9 @@ export function buildTrophy(raw, index = 0) {
     unlocked: Boolean(raw?.unlocked),
     unlockedAt: raw?.unlockedAt ? String(raw.unlockedAt) : null,
     source: ORIGENES.includes(raw?.source) ? raw.source : 'manual',
+    // De qué versión del juego es este trofeo: los de Steam y los de PS4 del
+    // mismo juego conviven, pero cada uno en su pestaña.
+    platform: isPlatform(raw?.platform) ? raw.platform : null,
     order: Number.isFinite(Number(raw?.order)) ? Number(raw.order) : index,
   };
 }
@@ -296,9 +372,36 @@ export function hydrateGame(game) {
   game.status = ESTADOS.includes(game.status) ? game.status : 'beaten';
   game.availablePlatforms = normalisePlatforms(game.availablePlatforms);
   game.art = parseArt(game.art);
-  game.sources = parseSources(game.sources);
   game.trophies ??= [];
-  game.replays = parseReplays(game.replays);
+
+  // Antes de que existieran las versiones, los enlaces a Steam, PSN y
+  // RetroAchievements vivían sueltos en `sources` y el juego tenía una sola
+  // plataforma. Eso es exactamente la versión principal, así que se traslada.
+  const guardadas = Array.isArray(game.versions) ? game.versions : [];
+  game.versions = parseVersiones(
+    guardadas.length > 0 ? guardadas : [{ platform: game.platform, ...(game.sources ?? {}) }],
+    game.platform,
+  );
+  game.sources = parseSources(game.sources);
+  // La principal manda: la columna `platform` es la que ordena la estantería.
+  if (game.versions[0]) game.platform = game.versions[0].platform;
+  // Toda versión cuenta como plataforma disponible del juego.
+  game.availablePlatforms = normalisePlatforms([
+    ...game.availablePlatforms,
+    ...game.versions.map((v) => v.platform),
+  ]);
+
+  game.replays = parseReplays(game.replays, game.platform);
+  // Lo que apunte a una versión que ya no existe se recoloca en la principal,
+  // que es donde estaría si nunca hubiera habido versiones.
+  const existentes = new Set(game.versions.map((v) => v.platform));
+  for (const partida of game.replays) {
+    if (!existentes.has(partida.platform)) partida.platform = game.platform;
+  }
+  for (const trofeo of game.trophies) {
+    if (!isPlatform(trofeo.platform) || !existentes.has(trofeo.platform)) trofeo.platform = game.platform;
+  }
+
   game.review ??= '';
   game.favorite = Boolean(game.favorite);
   return game;

@@ -243,7 +243,8 @@ export function App() {
       if (needle && !game.title.toLowerCase().includes(needle) && !game.review.toLowerCase().includes(needle)) {
         return false;
       }
-      if (platformFilter && game.platform !== platformFilter) return false;
+      // Un juego pasado en PS4 y rejugado en Steam sale con las dos.
+      if (platformFilter && !game.versions.some((v) => v.platform === platformFilter)) return false;
       if (yearFilter !== null) {
         const buscado = yearFilter === 'desconocido' ? null : yearFilter;
         const coincide =
@@ -281,7 +282,7 @@ export function App() {
   );
 
   const usedPlatforms = useMemo(() => {
-    const slugs = new Set(games.map((g) => g.platform));
+    const slugs = new Set(games.flatMap((g) => g.versions.map((v) => v.platform)));
     return platforms.filter((p) => slugs.has(p.slug));
   }, [games, platforms]);
 
@@ -303,7 +304,9 @@ export function App() {
   // ser las que buscas, y así no hay que recorrer la lista entera cada vez.
   const consolasFrecuentes = useMemo(() => {
     const cuenta = new Map<string, number>();
-    for (const game of games) cuenta.set(game.platform, (cuenta.get(game.platform) ?? 0) + 1);
+    for (const game of games) {
+      for (const version of game.versions) cuenta.set(version.platform, (cuenta.get(version.platform) ?? 0) + 1);
+    }
     return [...cuenta.entries()].sort((a, b) => b[1] - a[1]).map(([slug]) => slug);
   }, [games]);
 
@@ -757,6 +760,7 @@ export function App() {
                               onQuickActions={setAccionesDe}
                               vez={aparicion.vez}
                               veces={aparicion.veces}
+                              stats={aparicion.trophyStats}
                             />
                           ))}
                         </div>
@@ -806,6 +810,7 @@ export function App() {
                             onQuickActions={setAccionesDe}
                             vez={aparicion.vez}
                             veces={aparicion.veces}
+                            stats={aparicion.trophyStats}
                           />
                         ))}
                       </div>

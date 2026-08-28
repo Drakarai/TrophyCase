@@ -105,6 +105,33 @@ export function platformName(slug) {
  * @param {unknown} slugs
  * @returns {string[]}
  */
+/**
+ * Qué servicio de logros le toca a cada plataforma.
+ *
+ * No es una restricción, es a quién se le pregunta primero: PSN sólo tiene
+ * trofeos de PS3 en adelante, Steam sólo del ordenador, y para todo lo demás
+ * —incluidas la PS1 y la PS2— el único sitio donde hay logros es
+ * RetroAchievements. Las consolas modernas de Nintendo y Xbox no tienen logros
+ * en ningún servicio al que se pueda preguntar, así que ahí lo que vale es
+ * apuntarlos a mano; se sugiere RetroAchievements igualmente porque no hay
+ * nada mejor que ofrecer y los tres siguen estando a un toque.
+ */
+const FUENTE_POR_PLATAFORMA = {
+  playstation: ['ps3', 'ps4', 'ps5', 'psvita'],
+  steam: ['pc', 'mac', 'linux'],
+};
+
+/**
+ * @param {string} slug
+ * @returns {'playstation'|'steam'|'retroachievements'}
+ */
+export function trophySourceFor(slug) {
+  for (const [fuente, plataformas] of Object.entries(FUENTE_POR_PLATAFORMA)) {
+    if (plataformas.includes(slug)) return /** @type {any} */ (fuente);
+  }
+  return 'retroachievements';
+}
+
 export function normalisePlatforms(slugs) {
   if (!Array.isArray(slugs)) return [];
   const seen = new Set();

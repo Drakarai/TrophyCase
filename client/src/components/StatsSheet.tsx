@@ -226,11 +226,16 @@ function calcular(juegos: Game[]) {
   const porAnio = new Map<number | null, number>();
   const porConsola = new Map<string, number>();
   for (const game of juegos) {
-    // Cada vez que te lo pasaste cuenta en su año.
-    for (const anio of [game.year, ...game.replays.map((r) => r.year)]) {
-      porAnio.set(anio, (porAnio.get(anio) ?? 0) + 1);
+    // Cada vez que te lo pasaste cuenta en su año y en la plataforma en que fue:
+    // un juego pasado en PS4 y rejugado en Steam suma en las dos.
+    const partidas = [
+      { year: game.year, platform: game.platform },
+      ...game.replays.map((r) => ({ year: r.year, platform: r.platform ?? game.platform })),
+    ];
+    for (const partida of partidas) {
+      porAnio.set(partida.year, (porAnio.get(partida.year) ?? 0) + 1);
+      porConsola.set(partida.platform, (porConsola.get(partida.platform) ?? 0) + 1);
     }
-    porConsola.set(game.platform, (porConsola.get(game.platform) ?? 0) + 1);
   }
   const ordenadosPorNota = [...puntuados].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
   return {

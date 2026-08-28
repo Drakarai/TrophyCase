@@ -95,10 +95,20 @@ export const api = {
 
   // --- rejugadas ---
   // `year: null` significa «no me acuerdo»; omitir la clave significa «hoy».
-  addReplay: (id: string, body: { year?: number | null; date?: string | null } = {}) =>
+  // `platform` dice en qué versión fue esta partida; si es una plataforma
+  // nueva, el servidor crea su versión (con su propia pestaña de trofeos).
+  addReplay: (id: string, body: { year?: number | null; date?: string | null; platform?: string } = {}) =>
     request<{ game: GameDetail }>(`/games/${id}/replays`, { method: 'POST', body: json(body) }).then((r) => r.game),
   deleteReplay: (id: string, indice: number) =>
     request<{ game: GameDetail }>(`/games/${id}/replays/${indice}`, { method: 'DELETE' }).then((r) => r.game),
+
+  // --- versiones (una por plataforma en la que te lo has jugado) ---
+  addVersion: (id: string, platform: string) =>
+    request<{ game: GameDetail }>(`/games/${id}/versions`, { method: 'POST', body: json({ platform }) }).then(
+      (r) => r.game,
+    ),
+  deleteVersion: (id: string, platform: string) =>
+    request<{ game: GameDetail }>(`/games/${id}/versions/${platform}`, { method: 'DELETE' }).then((r) => r.game),
 
   // --- trofeos ---
   importTrophies: (
@@ -109,6 +119,8 @@ export const api = {
       gameId?: number;
       npCommunicationId?: string;
       npServiceName?: 'trophy' | 'trophy2';
+      /** A qué versión del juego van estos logros. Por omisión, la principal. */
+      platform?: string;
       syncProgress?: boolean;
     },
   ) =>
@@ -123,18 +135,20 @@ export const api = {
     request<{ game: GameDetail }>(`/games/${id}/trophies/${trophyId}`, { method: 'PATCH', body: json(patch) }).then(
       (r) => r.game,
     ),
-  markAllTrophies: (id: string, unlocked: boolean) =>
-    request<{ game: GameDetail }>(`/games/${id}/trophies/mark-all`, { method: 'POST', body: json({ unlocked }) }).then(
-      (r) => r.game,
-    ),
-  addTrophy: (id: string, body: { name: string; description?: string }) =>
+  markAllTrophies: (id: string, unlocked: boolean, platform?: string) =>
+    request<{ game: GameDetail }>(`/games/${id}/trophies/mark-all`, {
+      method: 'POST',
+      body: json({ unlocked, platform }),
+    }).then((r) => r.game),
+  addTrophy: (id: string, body: { name: string; description?: string; platform?: string }) =>
     request<{ game: GameDetail }>(`/games/${id}/trophies`, { method: 'POST', body: json(body) }).then((r) => r.game),
   deleteTrophy: (id: string, trophyId: string) =>
     request<{ game: GameDetail }>(`/games/${id}/trophies/${trophyId}`, { method: 'DELETE' }).then((r) => r.game),
-  clearTrophies: (id: string, source?: TrophySource) =>
-    request<{ game: GameDetail }>(`/games/${id}/trophies${source ? `?source=${source}` : ''}`, {
-      method: 'DELETE',
-    }).then((r) => r.game),
+  clearTrophies: (id: string, platform: string, source?: TrophySource) => {
+    const query = new URLSearchParams({ platform });
+    if (source) query.set('source', source);
+    return request<{ game: GameDetail }>(`/games/${id}/trophies?${query}`, { method: 'DELETE' }).then((r) => r.game);
+  },
 
   // --- descubrimiento ---
   platforms: () => request<{ platforms: Platform[]; families: string[] }>('/discover/platforms'),

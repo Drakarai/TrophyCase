@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { formatShortDate, SOURCE_LABEL } from '../lib/format';
-import type { GameDetail, ProviderStatus, PsnMatch, RaMatch, Trophy, TrophyTier } from '../lib/types';
+import type { GameDetail, ProviderStatus, PsnMatch, RaMatch, Trophy, TrophyTier, Version } from '../lib/types';
 import type { Notify } from './Toasts';
 
 interface Props {
   game: GameDetail;
+  /** La versión que se está mirando: sus trofeos y su enlace. */
+  version: Version;
   providers: ProviderStatus;
   onChange: (game: GameDetail) => void;
   notify: Notify;
@@ -29,15 +31,20 @@ const NOMBRE_TIER: Record<TrophyTier, string> = {
   platinum: 'Platino',
 };
 
-/** La lista de trofeos: importar, marcar y contar. */
-export function TrophyPanel({ game, providers, onChange, notify }: Props) {
+/** La lista de trofeos de UNA versión del juego: importar, marcar y contar. */
+export function TrophyPanel({ game, version, providers, onChange, notify }: Props) {
   const [filter, setFilter] = useState<Filter>('todos');
   const [busy, setBusy] = useState<string | null>(null);
   const [linking, setLinking] = useState<Origen | null>(null);
   const [manualName, setManualName] = useState('');
+  const [otrosServicios, setOtrosServicios] = useState(false);
 
-  const trophies = game.trophies ?? [];
-  const stats = game.trophyStats;
+  const plataforma = version.platform;
+  const trophies = useMemo(
+    () => (game.trophies ?? []).filter((t) => t.platform === plataforma),
+    [game.trophies, plataforma],
+  );
+  const stats = version.trophyStats;
   const complete = stats.total > 0 && stats.unlocked === stats.total;
 
   const visible = useMemo(() => {
@@ -61,13 +68,35 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
   const toggle = (trophy: Trophy) =>
     run(`t-${trophy.id}`, () => api.setTrophy(game.id, trophy.id, { unlocked: !trophy.unlocked }), onChange);
 
+  /** Con qué está enlazada esta versión en cada servicio, si lo está. */
+  const enlazadoCon = (origen: Origen) => {
+    if (origen === 'steam') return version.steamAppId === null ? null : { appId: version.steamAppId };
+    if (origen === 'retroachievements') {
+      return version.retroAchievementsId === null ? null : { gameId: version.retroAchievementsId };
+    }
+    return version.psnNpCommunicationId === null
+      ? null
+      : {
+          npCommunicationId: version.psnNpCommunicationId,
+          npServiceName: version.psnServiceName ?? ('trophy' as const),
+        };
+  };
+
+  const disponible = (origen: Origen) =>
+    origen === 'steam' ? providers.steam : origen === 'playstation' ? providers.playstation : providers.retroachievements;
+
+  // El servicio que le toca a esta plataforma va primero y destacado; los
+  // otros dos se piden aparte.
+  const recomendado = version.trophySource;
+  const otros = (Object.keys(SERVICIOS) as Origen[]).filter((o) => o !== recomendado);
+
   const importFrom = (
     source: Origen,
     ids: { appId?: number; gameId?: number; npCommunicationId?: string; npServiceName?: 'trophy' | 'trophy2' },
   ) =>
     run(
       `import-${source}`,
-      () => api.importTrophies(game.id, { source, ...ids }),
+      () => api.importTrophies(game.id, { source, platform: plataforma, ...ids }),
       (result) => {
         onChange(result.game);
         setLinking(null);
@@ -101,65 +130,42 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
 
       {/* --- traer trofeos --- */}
       <div className="row row--wrap" style={{ marginBottom: 12 }}>
-        {game.sources.steamAppId ? (
-          <button
-            type="button"
-            className="btn btn--sm"
-            disabled={busy !== null || !providers.steam}
-            onClick={() => importFrom('steam', { appId: game.sources.steamAppId! })}
-            title={providers.steam ? '' : 'Configura la clave de la Steam Web API en Ajustes'}
-          >
-            {busy === 'import-steam' ? <span className="spinner" /> : '🎯'} Logros de Steam
-          </button>
-        ) : (
-          <button type="button" className="btn btn--sm" onClick={() => setLinking('steam')} disabled={!providers.steam}>
-            🎯 Enlazar con Steam
-          </button>
-        )}
+        {[recomendado, ...(otrosServicios ? otros : otros.filter((o) => enlazadoCon(o)))].map((origen) => {
+          const ficha = SERVICIOS[origen];
+          const enlace = enlazadoCon(origen);
+          const listo = disponible(origen);
+          const destacar = origen === recomendado && stats.total === 0;
+          return enlace !== null ? (
+            <button
+              key={origen}
+              type="button"
+              className={`btn btn--sm${destacar ? ' btn--primary' : ''}`}
+              disabled={busy !== null || !listo}
+              onClick={() => importFrom(origen, enlace)}
+              title={listo ? '' : ficha.falta}
+            >
+              {busy === `import-${origen}` ? <span className="spinner" /> : ficha.icono} {ficha.verbo} de {ficha.nombre}
+            </button>
+          ) : (
+            <button
+              key={origen}
+              type="button"
+              className={`btn btn--sm${destacar ? ' btn--primary' : ''}`}
+              onClick={() => setLinking(origen)}
+              disabled={!listo}
+              title={listo ? '' : ficha.falta}
+            >
+              {ficha.icono} Enlazar con {ficha.nombre}
+            </button>
+          );
+        })}
 
-        {game.sources.retroAchievementsId ? (
-          <button
-            type="button"
-            className="btn btn--sm"
-            disabled={busy !== null || !providers.retroachievements}
-            onClick={() => importFrom('retroachievements', { gameId: game.sources.retroAchievementsId! })}
-          >
-            {busy === 'import-retroachievements' ? <span className="spinner" /> : '👾'} Logros de RetroAchievements
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={() => setLinking('retroachievements')}
-            disabled={!providers.retroachievements}
-          >
-            👾 Enlazar con RetroAchievements
-          </button>
-        )}
-
-        {game.sources.psnNpCommunicationId ? (
-          <button
-            type="button"
-            className="btn btn--sm"
-            disabled={busy !== null || !providers.playstation}
-            onClick={() =>
-              importFrom('playstation', {
-                npCommunicationId: game.sources.psnNpCommunicationId!,
-                npServiceName: game.sources.psnServiceName ?? 'trophy',
-              })
-            }
-          >
-            {busy === 'import-playstation' ? <span className="spinner" /> : '🎮'} Trofeos de PlayStation
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={() => setLinking('playstation')}
-            disabled={!providers.playstation}
-            title={providers.playstation ? '' : 'Pega tu NPSSO de PlayStation en Ajustes'}
-          >
-            🎮 Enlazar con PlayStation
+        {/* Cada plataforma tiene su servicio: PSN para PlayStation, Steam para
+            el ordenador y RetroAchievements para lo demás. Los otros dos
+            siguen a un toque por si el juego está donde no toca. */}
+        {!otrosServicios && otros.some((o) => !enlazadoCon(o)) && (
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOtrosServicios(true)}>
+            Otros servicios…
           </button>
         )}
 
@@ -200,7 +206,7 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
         <LinkPicker
           kind={linking}
           title={game.title}
-          platform={game.platform}
+          platform={plataforma}
           onCancel={() => setLinking(null)}
           onPick={(ids) => importFrom(linking, ids)}
           notify={notify}
@@ -229,7 +235,7 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
               type="button"
               className="btn btn--ghost btn--sm"
               disabled={busy !== null}
-              onClick={() => run('all', () => api.markAllTrophies(game.id, !complete), onChange)}
+              onClick={() => run('all', () => api.markAllTrophies(game.id, !complete, plataforma), onChange)}
             >
               {complete ? 'Desmarcar todos' : 'Marcar todos'}
             </button>
@@ -306,7 +312,7 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
           event.preventDefault();
           const name = manualName.trim();
           if (!name) return;
-          void run('manual', () => api.addTrophy(game.id, { name }), (updated) => {
+          void run('manual', () => api.addTrophy(game.id, { name, platform: plataforma }), (updated) => {
             onChange(updated);
             setManualName('');
           });
@@ -331,8 +337,8 @@ export function TrophyPanel({ game, providers, onChange, notify }: Props) {
             type="button"
             className="btn btn--danger btn--sm"
             onClick={() => {
-              if (!confirm('¿Borrar todos los trofeos de este juego?')) return;
-              void run('clear', () => api.clearTrophies(game.id), onChange);
+              if (!confirm(`¿Borrar los trofeos de la versión de ${version.platformName}?`)) return;
+              void run('clear', () => api.clearTrophies(game.id, plataforma), onChange);
             }}
           >
             Vaciar trofeos
@@ -348,6 +354,27 @@ const COSA: Record<Origen, string> = {
   steam: 'logros',
   retroachievements: 'logros',
   playstation: 'trofeos',
+};
+
+const SERVICIOS: Record<Origen, { icono: string; nombre: string; verbo: string; falta: string }> = {
+  playstation: {
+    icono: '🎮',
+    nombre: 'PlayStation',
+    verbo: 'Trofeos',
+    falta: 'Pega tu NPSSO de PlayStation en Ajustes',
+  },
+  steam: {
+    icono: '🎯',
+    nombre: 'Steam',
+    verbo: 'Logros',
+    falta: 'Configura la clave de la Steam Web API en Ajustes',
+  },
+  retroachievements: {
+    icono: '👾',
+    nombre: 'RetroAchievements',
+    verbo: 'Logros',
+    falta: 'Configura tu usuario y tu Web API Key de RetroAchievements en Ajustes',
+  },
 };
 
 const TITULO_ORIGEN: Record<Origen, string> = {

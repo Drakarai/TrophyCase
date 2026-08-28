@@ -4,27 +4,57 @@ import * as steam from '../providers/steam.js';
 import * as ra from '../providers/retroachievements.js';
 import * as psn from '../providers/playstation.js';
 import { buildGame, applyPatch, buildTrophy, hydrateGame, ValidationError } from '../model.js';
-import { platformName } from '../platforms.js';
+import { isPlatform, platformName, trophySourceFor } from '../platforms.js';
 
 export const libraryRouter = express.Router();
 
-/** Resumen que se manda en los listados: sin trofeos, para no inflar la respuesta. */
+/** Las cuentas de un puñado de trofeos. */
+function estadisticas(trophies) {
+  const unlocked = trophies.filter((t) => t.unlocked).length;
+  return {
+    total: trophies.length,
+    unlocked,
+    percent: trophies.length ? Math.round((unlocked / trophies.length) * 100) : 0,
+    points: trophies.reduce((sum, t) => sum + (t.unlocked ? t.points ?? 0 : 0), 0),
+    totalPoints: trophies.reduce((sum, t) => sum + (t.points ?? 0), 0),
+    sources: [...new Set(trophies.map((t) => t.source))],
+  };
+}
+
+/**
+ * Resumen que se manda en los listados: sin la lista de trofeos, para no
+ * inflar la respuesta, pero con las cuentas de cada versión, que es lo que
+ * pinta cada baldosa de la estantería.
+ */
 function summarise(game) {
   const trophies = game.trophies ?? [];
-  const unlocked = trophies.filter((t) => t.unlocked).length;
   const { trophies: _omit, ...rest } = game;
   return {
     ...rest,
     platformName: platformName(game.platform),
-    trophyStats: {
-      total: trophies.length,
-      unlocked,
-      percent: trophies.length ? Math.round((unlocked / trophies.length) * 100) : 0,
-      points: trophies.reduce((sum, t) => sum + (t.unlocked ? t.points ?? 0 : 0), 0),
-      totalPoints: trophies.reduce((sum, t) => sum + (t.points ?? 0), 0),
-      sources: [...new Set(trophies.map((t) => t.source))],
-    },
+    versions: (game.versions ?? []).map((version) => ({
+      ...version,
+      platformName: platformName(version.platform),
+      trophySource: trophySourceFor(version.platform),
+      trophyStats: estadisticas(trophies.filter((t) => t.platform === version.platform)),
+    })),
+    // El total del juego, sumando todas sus versiones: es lo que tiene sentido
+    // en las estadísticas y al ordenar por trofeos.
+    trophyStats: estadisticas(trophies),
   };
+}
+
+/**
+ * La versión sobre la que actúa una petición. Sin decir nada, la principal.
+ * @param {any} game @param {unknown} platform
+ */
+function versionDe(game, platform) {
+  if (platform === undefined || platform === null || platform === '') return game.versions[0];
+  const version = game.versions.find((v) => v.platform === platform);
+  if (!version) {
+    throw new ValidationError('Este juego no tiene ninguna versión en esa plataforma.');
+  }
+  return version;
 }
 
 libraryRouter.get('/games', async (_req, res, next) => {
@@ -105,12 +135,23 @@ libraryRouter.post('/games/:id/replays', async (req, res, next) => {
           ? Number(String(date).slice(0, 4))
           : hoy.getFullYear();
 
+    // Rejugarlo en otra plataforma es otra versión del juego, con sus propios
+    // trofeos. Si es la primera vez que la mencionas, se crea aquí mismo.
+    const platform = cuerpo.platform;
+    if (platform !== undefined && platform !== null && !isPlatform(platform)) {
+      throw new ValidationError('Esa plataforma no existe.');
+    }
+
     const updated = await store.updateGame(req.params.id, (game) => {
       hydrateGame(game);
       // Rejugar algo implica que lo has terminado: si estaba en curso o
       // pendiente, deja de estarlo.
       game.status = 'beaten';
-      applyPatch(game, { replays: [...game.replays, { year, date }] });
+      const donde = platform ?? game.platform;
+      if (!game.versions.some((v) => v.platform === donde)) {
+        applyPatch(game, { versions: [...game.versions, { platform: donde }] });
+      }
+      applyPatch(game, { replays: [...game.replays, { year, date, platform: donde }] });
     });
     if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     res.json({ game: { ...summarise(updated), trophies: updated.trophies } });
@@ -135,6 +176,71 @@ libraryRouter.delete('/games/:id/replays/:indice', async (req, res, next) => {
   }
 });
 
+// --- Versiones -------------------------------------------------------------
+
+/**
+ * Añade una versión: la misma partida en otra plataforma. Es lo que permite
+ * tener los trofeos de PS4 y los de Steam del mismo juego a la vez, cada uno
+ * en su pestaña y con su propio progreso.
+ */
+libraryRouter.post('/games/:id/versions', async (req, res, next) => {
+  try {
+    const platform = req.body?.platform;
+    if (!isPlatform(platform)) throw new ValidationError('Tienes que elegir una plataforma válida.');
+
+    let repetida = false;
+    const updated = await store.updateGame(req.params.id, (game) => {
+      hydrateGame(game);
+      if (game.versions.some((v) => v.platform === platform)) {
+        repetida = true;
+        return;
+      }
+      applyPatch(game, { versions: [...game.versions, { platform }] });
+    });
+    if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
+    if (repetida) {
+      return res.status(409).json({ error: `Ya tienes la versión de ${platformName(platform)} de este juego.` });
+    }
+    res.status(201).json({ game: { ...summarise(updated), trophies: updated.trophies } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Quita una versión con sus trofeos. Las veces que te lo pasaste en ella no se
+ * pierden: se recolocan en la versión principal, que es donde estarían si
+ * nunca hubieras separado las plataformas.
+ */
+libraryRouter.delete('/games/:id/versions/:platform', async (req, res, next) => {
+  try {
+    const platform = req.params.platform;
+    let error = null;
+    const updated = await store.updateGame(req.params.id, (game) => {
+      hydrateGame(game);
+      if (!game.versions.some((v) => v.platform === platform)) {
+        error = { status: 404, message: 'Este juego no tiene ninguna versión en esa plataforma.' };
+        return;
+      }
+      if (game.versions.length === 1) {
+        error = { status: 400, message: 'Un juego necesita al menos una plataforma.' };
+        return;
+      }
+      game.versions = game.versions.filter((v) => v.platform !== platform);
+      game.platform = game.versions[0].platform;
+      game.trophies = game.trophies.filter((t) => t.platform !== platform);
+      for (const partida of game.replays) {
+        if (partida.platform === platform) partida.platform = game.platform;
+      }
+    });
+    if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
+    if (error) return res.status(error.status).json({ error: error.message });
+    res.json({ game: { ...summarise(updated), trophies: updated.trophies } });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // --- Trofeos ---------------------------------------------------------------
 
 /**
@@ -147,8 +253,12 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
     const game = await store.getGame(req.params.id);
     if (!game) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
 
+    hydrateGame(game);
     const source = String(req.body?.source ?? '');
     const syncProgress = req.body?.syncProgress !== false;
+    // Los logros se importan a UNA versión del juego: la de PS4 y la de Steam
+    // del mismo juego son listas distintas y no se pisan.
+    const version = versionDe(game, req.body?.platform);
 
     let incoming;
     /** @type {Record<string, number|string>} */
@@ -156,7 +266,7 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
     let warning = null;
 
     if (source === 'steam') {
-      const appId = Number(req.body?.appId ?? game.sources?.steamAppId);
+      const appId = Number(req.body?.appId ?? version.steamAppId);
       if (!Number.isFinite(appId) || appId <= 0) {
         throw new ValidationError('Hace falta el appid de Steam del juego.');
       }
@@ -177,7 +287,7 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
         }
       }
     } else if (source === 'retroachievements') {
-      const gameId = Number(req.body?.gameId ?? game.sources?.retroAchievementsId);
+      const gameId = Number(req.body?.gameId ?? version.retroAchievementsId);
       if (!Number.isFinite(gameId) || gameId <= 0) {
         throw new ValidationError('Hace falta el identificador del juego en RetroAchievements.');
       }
@@ -197,14 +307,14 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
         }
       }
     } else if (source === 'playstation') {
-      const npCommunicationId = String(req.body?.npCommunicationId ?? game.sources?.psnNpCommunicationId ?? '').trim();
+      const npCommunicationId = String(req.body?.npCommunicationId ?? version.psnNpCommunicationId ?? '').trim();
       if (!npCommunicationId) {
         throw new ValidationError('Hace falta el identificador del juego en PlayStation.');
       }
       const npServiceName =
         req.body?.npServiceName === 'trophy2' || req.body?.npServiceName === 'trophy'
           ? req.body.npServiceName
-          : game.sources?.psnServiceName ?? 'trophy';
+          : version.psnServiceName ?? 'trophy';
       incoming = await psn.getTrophies(npCommunicationId, npServiceName);
       sourcePatch.psnNpCommunicationId = npCommunicationId;
       sourcePatch.psnServiceName = npServiceName;
@@ -235,15 +345,20 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
 
     const updated = await store.updateGame(req.params.id, (g) => {
       hydrateGame(g);
+      const donde = version.platform;
+      // Todo lo que se toca aquí es de esta versión: lo de las demás ni se mira.
+      const deOtras = g.trophies.filter((t) => t.platform !== donde);
+      const deEsta = g.trophies.filter((t) => t.platform === donde);
+
       // Conserva lo que ya tenías marcado a mano y los trofeos manuales.
       const previous = new Map(
-        g.trophies.filter((t) => t.source === source && t.externalId).map((t) => [t.externalId, t]),
+        deEsta.filter((t) => t.source === source && t.externalId).map((t) => [t.externalId, t]),
       );
-      const manual = g.trophies.filter((t) => t.source === 'manual');
-      const others = g.trophies.filter((t) => t.source !== source && t.source !== 'manual');
+      const manual = deEsta.filter((t) => t.source === 'manual');
+      const others = deEsta.filter((t) => t.source !== source && t.source !== 'manual');
 
       const merged = incoming.map((raw, index) => {
-        const trophy = buildTrophy(raw, index);
+        const trophy = buildTrophy({ ...raw, platform: donde }, index);
         const old = previous.get(trophy.externalId);
         if (old) {
           trophy.id = old.id;
@@ -254,8 +369,9 @@ libraryRouter.post('/games/:id/trophies/import', async (req, res, next) => {
         return trophy;
       });
 
-      g.trophies = [...others, ...merged, ...manual];
-      Object.assign(g.sources, sourcePatch);
+      g.trophies = [...deOtras, ...others, ...merged, ...manual];
+      const suya = g.versions.find((v) => v.platform === donde);
+      if (suya) Object.assign(suya, sourcePatch);
     });
 
     res.json({
@@ -338,34 +454,43 @@ libraryRouter.post('/games/trophies/sync-all', async (_req, res, next) => {
  * @returns {Promise<{changed: number}>}
  */
 async function sincronizarProgreso(game) {
-  /** @type {Array<[string, Map<string, any>]>} */
-  const porOrigen = [];
-  if (game.sources.steamAppId && game.trophies.some((t) => t.source === 'steam')) {
-    const progreso = await steam.getPlayerProgress(game.sources.steamAppId);
-    porOrigen.push([
-      'steam',
-      new Map([...progreso].map(([id, at]) => [id, at ? new Date(at * 1000).toISOString() : null])),
-    ]);
+  /** @type {Array<[string, string, Map<string, any>]>} plataforma, origen, progreso */
+  const porVersion = [];
+
+  // Cada versión se relee por su cuenta: si te has vuelto a pasar el juego en
+  // Steam, eso no toca lo que tienes en PS4, y al revés.
+  for (const version of game.versions) {
+    const suyos = game.trophies.filter((t) => t.platform === version.platform);
+    if (version.steamAppId && suyos.some((t) => t.source === 'steam')) {
+      const progreso = await steam.getPlayerProgress(version.steamAppId);
+      porVersion.push([
+        version.platform,
+        'steam',
+        new Map([...progreso].map(([id, at]) => [id, at ? new Date(at * 1000).toISOString() : null])),
+      ]);
+    }
+    if (version.retroAchievementsId && suyos.some((t) => t.source === 'retroachievements')) {
+      porVersion.push([version.platform, 'retroachievements', await ra.getPlayerProgress(version.retroAchievementsId)]);
+    }
+    if (version.psnNpCommunicationId && suyos.some((t) => t.source === 'playstation')) {
+      porVersion.push([
+        version.platform,
+        'playstation',
+        await psn.getPlayerProgress(version.psnNpCommunicationId, version.psnServiceName ?? 'trophy'),
+      ]);
+    }
   }
-  if (game.sources.retroAchievementsId && game.trophies.some((t) => t.source === 'retroachievements')) {
-    porOrigen.push(['retroachievements', await ra.getPlayerProgress(game.sources.retroAchievementsId)]);
-  }
-  if (game.sources.psnNpCommunicationId && game.trophies.some((t) => t.source === 'playstation')) {
-    porOrigen.push([
-      'playstation',
-      await psn.getPlayerProgress(game.sources.psnNpCommunicationId, game.sources.psnServiceName ?? 'trophy'),
-    ]);
-  }
-  if (porOrigen.length === 0) {
+
+  if (porVersion.length === 0) {
     throw new ValidationError('Este juego no tiene trofeos importados de Steam, RetroAchievements ni PlayStation.');
   }
 
   let changed = 0;
   await store.updateGame(game.id, (g) => {
     hydrateGame(g);
-    for (const [origen, progreso] of porOrigen) {
+    for (const [plataforma, origen, progreso] of porVersion) {
       for (const trofeo of g.trophies) {
-        if (trofeo.source !== origen || !trofeo.externalId) continue;
+        if (trofeo.platform !== plataforma || trofeo.source !== origen || !trofeo.externalId) continue;
         if (progreso.has(trofeo.externalId) && !trofeo.unlocked) {
           trofeo.unlocked = true;
           trofeo.unlockedAt = progreso.get(trofeo.externalId) ?? null;
@@ -421,14 +546,16 @@ libraryRouter.patch('/games/:id/trophies/:trophyId', async (req, res, next) => {
   }
 });
 
-/** Marcar o desmarcar todos de golpe. */
+/** Marcar o desmarcar todos de golpe, dentro de una versión. */
 libraryRouter.post('/games/:id/trophies/mark-all', async (req, res, next) => {
   try {
     const unlocked = Boolean(req.body?.unlocked);
     const updated = await store.updateGame(req.params.id, (game) => {
       hydrateGame(game);
+      const donde = versionDe(game, req.body?.platform).platform;
       const now = new Date().toISOString();
       for (const trophy of game.trophies) {
+        if (trophy.platform !== donde) continue;
         trophy.unlocked = unlocked;
         trophy.unlockedAt = unlocked ? trophy.unlockedAt ?? now : null;
       }
@@ -445,8 +572,10 @@ libraryRouter.post('/games/:id/trophies', async (req, res, next) => {
   try {
     const updated = await store.updateGame(req.params.id, (game) => {
       hydrateGame(game);
-      const trophy = buildTrophy({ ...req.body, source: 'manual' }, game.trophies.length);
-      game.trophies.push(trophy);
+      const donde = versionDe(game, req.body?.platform).platform;
+      game.trophies.push(
+        buildTrophy({ ...req.body, source: 'manual', platform: donde }, game.trophies.length),
+      );
     });
     if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     res.status(201).json({ game: { ...summarise(updated), trophies: updated.trophies } });
@@ -468,13 +597,16 @@ libraryRouter.delete('/games/:id/trophies/:trophyId', async (req, res, next) => 
   }
 });
 
-/** Borra todos los trofeos de un origen (para reimportar desde cero). */
+/** Vacía los trofeos de una versión (o sólo los de un origen dentro de ella). */
 libraryRouter.delete('/games/:id/trophies', async (req, res, next) => {
   try {
     const source = req.query.source ? String(req.query.source) : null;
     const updated = await store.updateGame(req.params.id, (game) => {
       hydrateGame(game);
-      game.trophies = source ? game.trophies.filter((t) => t.source !== source) : [];
+      const donde = versionDe(game, req.query.platform).platform;
+      game.trophies = game.trophies.filter(
+        (t) => t.platform !== donde || (source !== null && t.source !== source),
+      );
     });
     if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     res.json({ game: { ...summarise(updated), trophies: updated.trophies } });

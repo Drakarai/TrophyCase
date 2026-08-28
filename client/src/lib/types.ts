@@ -20,6 +20,8 @@ export interface Trophy {
   unlocked: boolean;
   unlockedAt: string | null;
   source: TrophySource;
+  /** De qué versión del juego es este trofeo. */
+  platform: string;
   order: number;
 }
 
@@ -32,13 +34,31 @@ export interface TrophyStats {
   sources: TrophySource[];
 }
 
+/** Lo que es del juego entero, da igual en qué plataforma te lo jugaras. */
 export interface Sources {
   steamgriddbId: number | null;
+  igdbId: number | null;
+}
+
+/** El servicio de logros que le toca a una plataforma. */
+export type TrophyProvider = 'steam' | 'retroachievements' | 'playstation';
+
+/**
+ * Una versión del juego: la plataforma en la que te lo jugaste, con sus
+ * propios trofeos y su propio enlace al servicio que los da. Los logros de
+ * Steam y los de PS4 del mismo juego no son los mismos ni llevan el mismo
+ * progreso, así que viven separados.
+ */
+export interface Version {
+  platform: string;
+  platformName: string;
+  /** A quién se le piden los logros de esta plataforma. */
+  trophySource: TrophyProvider;
   steamAppId: number | null;
   retroAchievementsId: number | null;
-  igdbId: number | null;
   psnNpCommunicationId: string | null;
   psnServiceName: 'trophy' | 'trophy2' | null;
+  trophyStats: TrophyStats;
 }
 
 /**
@@ -53,6 +73,8 @@ export interface Replay {
   /** `null` = no recuerdas de cuándo. */
   year: number | null;
   date: string | null;
+  /** En qué versión del juego fue esta partida. */
+  platform: string;
 }
 
 export interface Game {
@@ -72,6 +94,9 @@ export interface Game {
   replays: Replay[];
   art: Art;
   sources: Sources;
+  /** Siempre al menos una; la primera es la principal. */
+  versions: Version[];
+  /** El total del juego, sumando todas sus versiones. */
   trophyStats: TrophyStats;
   createdAt: string;
   updatedAt: string;

@@ -26,9 +26,14 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
   const [savingReview, setSavingReview] = useState(false);
   const [editingPlatform, setEditingPlatform] = useState(false);
   const [changingArt, setChangingArt] = useState<ArtType | null>(null);
+  const [anadiendoVersion, setAnadiendoVersion] = useState(false);
+  // Qué versión se está mirando. Se guarda la plataforma, no el índice: al
+  // añadir o quitar versiones los índices bailan.
+  const [versionActiva, setVersionActiva] = useState(game.platform);
   const saveTimer = useRef<number | undefined>(undefined);
 
-  const platform = platforms.find((p) => p.slug === game.platform);
+  const version = game.versions.find((v) => v.platform === versionActiva) ?? game.versions[0];
+  const colorDe = (slug: string) => platforms.find((p) => p.slug === slug)?.accent;
   // Muchos juegos sólo tienen carátula vertical. Estirarla como banner queda
   // fatal, así que en ese caso se difumina de fondo y la carátula se enseña
   // entera, como un póster.
@@ -75,9 +80,15 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
               {game.status === 'beaten' && game.replays.length > 0 && (
                 <span className="pill pill--repeat">{game.replays.length + 1} veces</span>
               )}
-              <span className="pill" style={{ background: platform?.accent ?? undefined }}>
-                {game.platformName}
-              </span>
+              {game.versions.map((v) => (
+                <span
+                  key={v.platform}
+                  className="pill"
+                  style={{ background: colorDe(v.platform) ?? undefined }}
+                >
+                  {v.platformName}
+                </span>
+              ))}
               {game.favorite && <span className="pill pill--gold">★ Favorito</span>}
             </div>
           </div>
@@ -169,7 +180,7 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
             {editingPlatform && (
               <div style={{ marginTop: 12 }}>
                 <p className="muted" style={{ marginBottom: 10 }}>
-                  Mover a otro subapartado.
+                  Cambia la plataforma principal: se lleva consigo sus trofeos y las veces que te lo pasaste en ella.
                 </p>
                 <SelectorConsola
                   platforms={platforms}
@@ -185,7 +196,15 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
             )}
           </div>
 
-          {game.status === 'beaten' && <VecesPasado game={game} onChange={onChange} notify={notify} />}
+          {game.status === 'beaten' && (
+            <VecesPasado
+              game={game}
+              platforms={platforms}
+              families={families}
+              onChange={onChange}
+              notify={notify}
+            />
+          )}
 
           <div className="card">
             <div className="card__title">Imágenes</div>
@@ -243,8 +262,105 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
           </div>
         </div>
 
-        {/* --- columna derecha: trofeos --- */}
-        <TrophyPanel game={game} providers={providers} onChange={onChange} notify={notify} />
+        {/* --- columna derecha: trofeos, una pestaña por plataforma --- */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {(game.versions.length > 1 || anadiendoVersion) && (
+            <div className="versiones">
+              <div className="chips">
+                {game.versions.map((v) => (
+                  <button
+                    key={v.platform}
+                    type="button"
+                    className="chip"
+                    aria-pressed={v.platform === version.platform}
+                    onClick={() => setVersionActiva(v.platform)}
+                  >
+                    <span
+                      className="chip__dot"
+                      style={{ background: colorDe(v.platform) ?? '#888' }}
+                    />
+                    {v.platformName}
+                    {v.trophyStats.total > 0 && (
+                      <span className="chip__contador">
+                        {v.trophyStats.unlocked}/{v.trophyStats.total}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {anadiendoVersion && (
+            <div className="card" style={{ background: 'var(--panel-sunken)' }}>
+              <div className="card__title">¿En qué otra plataforma te lo has jugado?</div>
+              <p className="muted" style={{ marginBottom: 10 }}>
+                Tendrá sus propios logros, con su propio progreso, sin tocar los que ya tienes.
+              </p>
+              <SelectorConsola
+                platforms={platforms}
+                families={families}
+                valor={null}
+                sugeridas={game.availablePlatforms
+                  .filter((slug) => !game.versions.some((v) => v.platform === slug))
+                  .map((slug) => ({ slug, sources: ['steamgriddb'] }))}
+                onChange={(slug) => {
+                  setAnadiendoVersion(false);
+                  api
+                    .addVersion(game.id, slug)
+                    .then((actualizado) => {
+                      onChange(actualizado);
+                      setVersionActiva(slug);
+                    })
+                    .catch((err: ApiError) => notify(err.message, 'bad'));
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                style={{ marginTop: 10 }}
+                onClick={() => setAnadiendoVersion(false)}
+              >
+                Cancelar
+              </button>
+            </div>
+          )}
+
+          <TrophyPanel game={game} version={version} providers={providers} onChange={onChange} notify={notify} />
+
+          <div className="row row--wrap">
+            {!anadiendoVersion && (
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAnadiendoVersion(true)}>
+                ➕ Otra plataforma
+              </button>
+            )}
+            {game.versions.length > 1 && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => {
+                  if (
+                    !confirm(
+                      `¿Quitar la versión de ${version.platformName} con sus trofeos? Las veces que te lo pasaste en ` +
+                        `ella pasarán a la de ${game.versions[0].platformName}.`,
+                    )
+                  ) {
+                    return;
+                  }
+                  api
+                    .deleteVersion(game.id, version.platform)
+                    .then((actualizado) => {
+                      onChange(actualizado);
+                      setVersionActiva(actualizado.versions[0].platform);
+                    })
+                    .catch((err: ApiError) => notify(err.message, 'bad'));
+                }}
+              >
+                Quitar la de {version.platformName}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </Sheet>
   );

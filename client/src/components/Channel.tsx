@@ -1,5 +1,5 @@
 import { usePulsacionLarga } from '../lib/gestos';
-import type { Game, Platform } from '../lib/types';
+import type { Game, Platform, TrophyStats } from '../lib/types';
 import { Stars } from './StarRating';
 
 interface Props {
@@ -13,14 +13,20 @@ interface Props {
   veces?: number;
   /** Menú de la pulsación larga (o del botón derecho). */
   onQuickActions?: (game: Game) => void;
+  /**
+   * Los trofeos que enseña la baldosa. Un juego pasado en PS4 y rejugado en
+   * Steam sale dos veces, y cada una lleva la cuenta de su versión; sin esto
+   * las dos enseñarían el total del juego, que no es de ninguna de ellas.
+   */
+  stats?: TrophyStats;
 }
 
 /**
  * Un "canal": la baldosa de la estantería. Carátula vertical de SteamGridDB
  * (formato Steam) dentro de un marco acristalado (formato Wii).
  */
-export function Channel({ game, platform, onOpen, showPlatform, vez = 1, veces = 1, onQuickActions }: Props) {
-  const { trophyStats } = game;
+export function Channel({ game, platform, onOpen, showPlatform, vez = 1, veces = 1, onQuickActions, stats }: Props) {
+  const trophyStats = stats ?? game.trophyStats;
   const complete = trophyStats.total > 0 && trophyStats.unlocked === trophyStats.total;
   const larga = usePulsacionLarga(onQuickActions ? () => onQuickActions(game) : undefined);
 

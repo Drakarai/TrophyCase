@@ -51,6 +51,16 @@ esquina.
   estrella para media, la derecha para entera. Volver a pulsar la misma nota la
   quita.
 - **Tu opinión, opcional.** Campo de texto libre que se guarda solo.
+- **Un juego, varias plataformas.** Si te pasaste Mega Man 11 en PS4 y luego lo
+  rejugaste en Steam, no son dos fichas: es el mismo juego con **dos
+  versiones**, cada una con su lista de logros y su propio progreso. En la
+  estantería sale en los dos años y en las dos consolas («1.ª vez» en PS4,
+  «2.ª vez» en PC), y en su ficha hay una pestaña por plataforma. Volver a
+  pasártelo en una de ellas sigue actualizando la suya, sin tocar la otra.
+- **Cada plataforma pregunta a quien le corresponde.** PS3, PS4, PS5 y Vita van
+  a PlayStation; PC, Mac y Linux a Steam; todo lo demás a RetroAchievements. Es
+  el servicio que se ofrece primero y destacado, pero los otros dos siguen a un
+  toque por si un juego está donde no toca.
 - **Trofeos por juego, con sus imágenes:**
   - **Steam** — los logros oficiales, con su icono, su descripción y el
     porcentaje de jugadores que los tiene. Si das tu SteamID, marca solo los que
@@ -63,7 +73,8 @@ esquina.
     de PSN, no buscarlo a ciegas en un catálogo.
   - **A mano** — para juegos que no están en ninguno de los tres.
 
-  La lista es de marcar y desmarcar: pinchas un trofeo y cambia de estado.
+  La lista es de marcar y desmarcar: pinchas un trofeo y cambia de estado, y
+  cada plataforma lleva la suya.
 - **Estadísticas y resumen del año.** El balance general, y eligiendo un año
   concreto, su resumen: mosaico con las carátulas de todo lo que te pasaste,
   cuántos, nota media, el mejor con su reseña y el reparto por consola.
@@ -216,6 +227,13 @@ cada una) o como variables de entorno.
 
 Sin la de SteamGridDB no se pueden añadir juegos. El resto sólo apagan funciones
 concretas, y la app te lo dice en su sitio en vez de fallar sin más.
+
+**A quién se le piden los logros:** a cada plataforma le toca uno —PlayStation
+para PS3/PS4/PS5/Vita, Steam para PC/Mac/Linux, RetroAchievements para el
+resto—, y es el que sale destacado en la ficha. La PS1 y la PS2 cuentan como
+«el resto», porque los trofeos de PSN empiezan en PS3. Las consolas modernas de
+Nintendo y Xbox no tienen logros en ningún servicio al que preguntar: ahí lo
+que vale es apuntarlos a mano, que también se puede.
 
 **Sobre IGDB:** es la única fuente que sabe de verdad en qué consolas salió un
 juego. Lo que SteamGridDB llama «plataformas» son tiendas (Steam, GOG, Epic…),

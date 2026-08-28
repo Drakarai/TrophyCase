@@ -74,6 +74,7 @@ const TABLAS = [
      replays             TEXT NOT NULL DEFAULT '[]',
      art                 TEXT NOT NULL DEFAULT '{}',
      sources             TEXT NOT NULL DEFAULT '{}',
+     versions            TEXT NOT NULL DEFAULT '[]',
      created_at          TEXT NOT NULL,
      updated_at          TEXT NOT NULL
    )`,
@@ -91,6 +92,7 @@ const TABLAS = [
      unlocked    INTEGER NOT NULL DEFAULT 0,
      unlocked_at TEXT,
      source      TEXT NOT NULL DEFAULT 'manual',
+     platform    TEXT,
      sort_order  INTEGER NOT NULL DEFAULT 0
    )`,
   `CREATE TABLE IF NOT EXISTS cache (
@@ -116,6 +118,11 @@ const INDICES = [
 const COLUMNAS_NUEVAS = [
   { tabla: 'games', columna: 'status', definicion: "TEXT NOT NULL DEFAULT 'beaten'" },
   { tabla: 'games', columna: 'replays', definicion: "TEXT NOT NULL DEFAULT '[]'" },
+  // Las versiones de un juego: una por plataforma en la que te lo jugaste.
+  { tabla: 'games', columna: 'versions', definicion: "TEXT NOT NULL DEFAULT '[]'" },
+  // A qué versión pertenece cada trofeo. Vacío en lo de antes: se rellena al
+  // leerlo con la plataforma del juego, que era la única que había.
+  { tabla: 'trophies', columna: 'platform', definicion: 'TEXT' },
 ];
 
 async function migrar() {

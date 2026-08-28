@@ -1,4 +1,4 @@
-import type { Game, Platform } from './types';
+import type { Game, Platform, TrophyStats, Version } from './types';
 
 export const RATING_STEPS = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
@@ -56,7 +56,24 @@ export interface Aparicion {
   vez: number;
   /** Cuántas veces te lo has pasado en total. */
   veces: number;
+  /** En qué plataforma fue esta vez: es la que decide dónde se archiva. */
+  platform: string;
+  /** Los trofeos de esa versión, que son los que enseña su baldosa. */
+  trophyStats: TrophyStats;
 }
+
+const SIN_TROFEOS: TrophyStats = {
+  total: 0,
+  unlocked: 0,
+  percent: 0,
+  points: 0,
+  totalPoints: 0,
+  sources: [],
+};
+
+/** La versión de un juego en una plataforma, si la hay. */
+export const versionDe = (game: Game, platform: string): Version | undefined =>
+  game.versions?.find((v) => v.platform === platform);
 
 /**
  * Convierte cada juego pasado en una aparición por cada vez que lo terminaste.
@@ -70,8 +87,12 @@ export function expandirApariciones(games: Game[]): Aparicion[] {
   const apariciones: Aparicion[] = [];
   for (const game of games) {
     const partidas = [
-      { year: game.year, date: game.beatenAt },
-      ...game.replays.map((replay) => ({ year: replay.year, date: replay.date })),
+      { year: game.year, date: game.beatenAt, platform: game.platform },
+      ...game.replays.map((replay) => ({
+        year: replay.year,
+        date: replay.date,
+        platform: replay.platform ?? game.platform,
+      })),
     ].sort(
       (a, b) =>
         // Las partidas sin año cuentan como las más antiguas: si no te acuerdas
@@ -82,14 +103,23 @@ export function expandirApariciones(games: Game[]): Aparicion[] {
     );
     const veces = partidas.length;
     partidas.forEach((partida, i) => {
-      apariciones.push({ game, year: partida.year, vez: i + 1, veces });
+      apariciones.push({
+        game,
+        year: partida.year,
+        vez: i + 1,
+        veces,
+        platform: partida.platform,
+        // Cada baldosa enseña el progreso de SU versión: si te lo pasaste en
+        // PS4 y luego en Steam, cada una lleva su cuenta.
+        trophyStats: versionDe(game, partida.platform)?.trophyStats ?? SIN_TROFEOS,
+      });
     });
   }
   return apariciones;
 }
 
 /** Identificador único de una aparición: un juego puede salir en varios años. */
-export const claveAparicion = (a: Aparicion) => `${a.game.id}-${a.vez}`;
+export const claveAparicion = (a: Aparicion) => `${a.game.id}-${a.vez}-${a.platform}`;
 
 /** Cómo se llama un año en pantalla. */
 export const etiquetaAnio = (year: number | null) => (year === null ? 'Desconocido' : String(year));
@@ -107,9 +137,7 @@ function ordenar(apariciones: Aparicion[], mode: SortMode): Aparicion[] {
       );
     case 'trophies':
       return lista.sort(
-        (a, b) =>
-          b.game.trophyStats.percent - a.game.trophyStats.percent ||
-          b.game.trophyStats.total - a.game.trophyStats.total,
+        (a, b) => b.trophyStats.percent - a.trophyStats.percent || b.trophyStats.total - a.trophyStats.total,
       );
     default:
       return lista.sort((a, b) => a.game.sortKey.localeCompare(b.game.sortKey, 'es'));
@@ -151,7 +179,7 @@ export function groupByYearThenPlatform(
   for (const aparicion of apariciones) {
     if (!years.has(aparicion.year)) years.set(aparicion.year, new Map());
     const byPlatform = years.get(aparicion.year)!;
-    const slug = aparicion.game.platform;
+    const slug = aparicion.platform;
     if (!byPlatform.has(slug)) byPlatform.set(slug, []);
     byPlatform.get(slug)!.push(aparicion);
   }
@@ -181,7 +209,7 @@ export function groupByPlatformThenYear(
 ): PlatformSection[] {
   const bySlug = new Map<string, Aparicion[]>();
   for (const aparicion of apariciones) {
-    const slug = aparicion.game.platform;
+    const slug = aparicion.platform;
     if (!bySlug.has(slug)) bySlug.set(slug, []);
     bySlug.get(slug)!.push(aparicion);
   }

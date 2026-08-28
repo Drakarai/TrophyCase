@@ -793,6 +793,25 @@ a {
   padding: 20px;
 }
 
+/* Las pestañas de plataforma dentro de la ficha: los trofeos de PS4 y los de
+   Steam del mismo juego, cada uno en la suya. */
+.versiones {
+  padding: 4px 0 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.versiones .chips {
+  gap: 6px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  padding-bottom: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.versiones .chip {
+  flex-shrink: 0;
+}
+
 /* El asa del panel. En el escritorio no pinta nada: allí se cierra con la ✕,
    con Escape o pinchando fuera. */
 .sheet__tirador {

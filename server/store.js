@@ -43,6 +43,7 @@ function rowToGame(row) {
     replays: parseJson(row.replays, []),
     art: parseJson(row.art, {}),
     sources: parseJson(row.sources, {}),
+    versions: parseJson(row.versions, []),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     trophies: [],
@@ -63,13 +64,14 @@ function rowToTrophy(row) {
     unlocked: Boolean(row.unlocked),
     unlockedAt: row.unlocked_at ?? null,
     source: row.source,
+    platform: row.platform ?? null,
     order: Number(row.sort_order),
   };
 }
 
 const gameColumns = [
   'id', 'title', 'sort_key', 'year', 'platform', 'status', 'available_platforms', 'review',
-  'rating', 'favorite', 'beaten_at', 'replays', 'art', 'sources', 'created_at', 'updated_at',
+  'rating', 'favorite', 'beaten_at', 'replays', 'art', 'sources', 'versions', 'created_at', 'updated_at',
 ];
 
 const gameValues = (game) => [
@@ -87,6 +89,7 @@ const gameValues = (game) => [
   JSON.stringify(game.replays ?? []),
   JSON.stringify(game.art ?? {}),
   JSON.stringify(game.sources ?? {}),
+  JSON.stringify(game.versions ?? []),
   game.createdAt,
   game.updatedAt,
 ];
@@ -105,6 +108,7 @@ const trophyValues = (trophy, gameId, index) => [
   trophy.unlocked ? 1 : 0,
   trophy.unlockedAt ?? null,
   trophy.source ?? 'manual',
+  trophy.platform ?? null,
   Number.isFinite(trophy.order) ? trophy.order : index,
 ];
 
@@ -115,8 +119,8 @@ const UPSERT_GAME = `${INSERT_GAME} ON CONFLICT(id) DO UPDATE SET ${gameColumns
   .join(', ')}`;
 const INSERT_TROPHY =
   `INSERT INTO trophies (id, game_id, external_id, name, description, icon, icon_locked,
-     points, hidden, rarity, unlocked, unlocked_at, source, sort_order)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+     points, hidden, rarity, unlocked, unlocked_at, source, platform, sort_order)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 // --- biblioteca ------------------------------------------------------------
 

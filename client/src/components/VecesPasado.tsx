@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { formatDate } from '../lib/format';
-import type { GameDetail } from '../lib/types';
+import type { GameDetail, Platform } from '../lib/types';
+import { SelectorConsola } from './SelectorConsola';
 import type { Notify } from './Toasts';
 
 interface Props {
   game: GameDetail;
+  platforms: Platform[];
+  families: string[];
   onChange: (game: GameDetail) => void;
   notify: Notify;
 }
@@ -14,6 +17,8 @@ interface Props {
 interface Partida {
   year: number | null;
   date: string | null;
+  /** En qué plataforma fue esta vez. */
+  platform: string;
   /**
    * Posición dentro de `game.replays`, o `null` si es la que vive en el propio
    * juego (`year` / `beatenAt`). Hace falta para saber a cuál afecta un cambio.
@@ -55,33 +60,49 @@ function compararPartidas(a: Partida, b: Partida): number {
  * las apuntaste: si añades o corriges una partida y queda anterior a las que ya
  * había, pasa a ser la 1.ª y las demás corren.
  */
-export function VecesPasado({ game, onChange, notify }: Props) {
+export function VecesPasado({ game, platforms, families, onChange, notify }: Props) {
   const [formulario, setFormulario] = useState<Formulario>(null);
   const [anio, setAnio] = useState<number | null>(new Date().getFullYear());
   const [dia, setDia] = useState('');
+  const [donde, setDonde] = useState(game.platform);
+  const [eligiendoConsola, setEligiendoConsola] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
   const partidas: Partida[] = [
-    { year: game.year, date: game.beatenAt, indice: null },
-    ...game.replays.map((replay, indice) => ({ year: replay.year, date: replay.date, indice })),
+    { year: game.year, date: game.beatenAt, platform: game.platform, indice: null },
+    ...game.replays.map((replay, indice) => ({
+      year: replay.year,
+      date: replay.date,
+      platform: replay.platform ?? game.platform,
+      indice,
+    })),
   ].sort(compararPartidas);
+
+  const nombreDe = (slug: string) => platforms.find((p) => p.slug === slug)?.name ?? slug;
+  const colorDe = (slug: string) => platforms.find((p) => p.slug === slug)?.accent ?? '#888';
 
   const fallo = (err: ApiError) => notify(err.message, 'bad');
   const cerrar = () => {
     setFormulario(null);
     setDia('');
     setAnio(new Date().getFullYear());
+    setEligiendoConsola(false);
   };
 
   function abrirNueva() {
     setAnio(new Date().getFullYear());
     setDia('');
+    // Lo normal es rejugarlo donde ya lo tienes; si fue en otra, se cambia.
+    setDonde(game.platform);
+    setEligiendoConsola(false);
     setFormulario({ modo: 'nueva' });
   }
 
   function abrirEdicion(partida: Partida) {
     setAnio(partida.year);
     setDia(partida.date ?? '');
+    setDonde(partida.platform);
+    setEligiendoConsola(false);
     setFormulario({ modo: 'editar', partida });
   }
 
@@ -92,12 +113,14 @@ export function VecesPasado({ game, onChange, notify }: Props) {
 
     const peticion =
       formulario.modo === 'nueva'
-        ? api.addReplay(game.id, { year: anio, date: fecha })
+        ? api.addReplay(game.id, { year: anio, date: fecha, platform: donde })
         : formulario.partida.indice === null
-          ? api.updateGame(game.id, { year: anio, beatenAt: fecha })
+          ? // La primera vez es la de la versión principal: su plataforma se
+            // cambia desde «Datos», no desde aquí.
+            api.updateGame(game.id, { year: anio, beatenAt: fecha })
           : api.updateGame(game.id, {
               replays: game.replays.map((replay, i) =>
-                i === formulario.partida.indice ? { year: anio, date: fecha } : replay,
+                i === formulario.partida.indice ? { year: anio, date: fecha, platform: donde } : replay,
               ),
             });
 
@@ -139,10 +162,15 @@ export function VecesPasado({ game, onChange, notify }: Props) {
               type="button"
               className="veces__fecha veces__editar"
               onClick={() => abrirEdicion(partida)}
-              title="Cambiar la fecha"
+              title="Cambiar la fecha o la plataforma"
             >
               {describirPartida(partida)} ✎
             </button>
+            {game.versions.length > 1 && (
+              <span className="pill" style={{ background: colorDe(partida.platform) }}>
+                {nombreDe(partida.platform)}
+              </span>
+            )}
             {partidas.length > 1 && (
               <button
                 type="button"
@@ -197,6 +225,38 @@ export function VecesPasado({ game, onChange, notify }: Props) {
             </label>
           </div>
 
+          {/* La primera vez va siempre en la versión principal: moverla sería
+              mover el juego entero, y eso se hace en «Datos». */}
+          {(formulario.modo === 'nueva' || formulario.partida.indice !== null) && (
+            <div style={{ marginTop: 12 }}>
+              <span className="setting__label">¿Dónde te lo pasaste esta vez?</span>
+              {eligiendoConsola ? (
+                <SelectorConsola
+                  platforms={platforms}
+                  families={families}
+                  valor={donde}
+                  sugeridas={game.availablePlatforms.map((slug) => ({ slug, sources: ['steamgriddb'] }))}
+                  onChange={(slug) => {
+                    setDonde(slug);
+                    setEligiendoConsola(false);
+                  }}
+                />
+              ) : (
+                <div className="row row--wrap" style={{ marginTop: 6 }}>
+                  <span className="pill" style={{ background: colorDe(donde) }}>
+                    {nombreDe(donde)}
+                  </span>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEligiendoConsola(true)}>
+                    Cambiar
+                  </button>
+                  {!game.versions.some((v) => v.platform === donde) && (
+                    <span className="muted">Se creará su pestaña de trofeos.</span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             className="chip"
@@ -227,8 +287,8 @@ export function VecesPasado({ game, onChange, notify }: Props) {
       )}
 
       <p className="muted" style={{ marginTop: 8 }}>
-        Cada vez aparece en su año dentro de la estantería. Si apuntas o corriges una y queda anterior a las que ya
-        había, se recolocan solas.
+        Cada vez aparece en su año y en su plataforma dentro de la estantería. Si apuntas o corriges una y queda
+        anterior a las que ya había, se recolocan solas. Rejugarlo en otra plataforma le da su propia lista de logros.
       </p>
     </div>
   );
