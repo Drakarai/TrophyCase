@@ -308,9 +308,15 @@ export function AddGameWizard({
                     min={1970}
                     max={2100}
                     value={year ?? ''}
-                    disabled={year === null}
                     placeholder="Desconocido"
-                    onChange={(event) => setYear(Number(event.target.value))}
+                    // Vaciarlo es decir «no me acuerdo», no el año cero. Y el
+                    // campo nunca se bloquea: si no, para poner un año había
+                    // que adivinar que el texto de abajo era un botón.
+                    onChange={(event) => {
+                      const valor = event.target.value.trim();
+                      setYear(valor === '' ? null : Number(valor));
+                      if (valor === '') setBeatenAt('');
+                    }}
                   />
                   <button
                     type="button"
@@ -319,7 +325,7 @@ export function AddGameWizard({
                     aria-pressed={year === null}
                     onClick={() => {
                       setYear(year === null ? new Date().getFullYear() : null);
-                      if (year !== null) setBeatenAt('');
+                      setBeatenAt('');
                     }}
                   >
                     No me acuerdo del año
@@ -346,10 +352,7 @@ export function AddGameWizard({
                 </div>
 
                 <div className="row row--wrap">
-                  <div
-                    className="setting"
-                    style={{ flex: 1, minWidth: 180, marginBottom: 0, opacity: year === null ? 0.45 : 1 }}
-                  >
+                  <div className="setting" style={{ flex: 1, minWidth: 180, marginBottom: 0 }}>
                     <label className="setting__label" htmlFor="wizard-date">
                       Fecha exacta <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>(opcional)</span>
                     </label>
@@ -357,7 +360,6 @@ export function AddGameWizard({
                       id="wizard-date"
                       type="date"
                       value={beatenAt}
-                      disabled={year === null}
                       onChange={(event) => {
                         setBeatenAt(event.target.value);
                         const parsed = Number(event.target.value.slice(0, 4));

@@ -257,6 +257,10 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
         </div>
       ) : (
         <div className="rejugada">
+          {/* Los campos nunca se deshabilitan. Antes, una partida sin año los
+              dejaba los dos bloqueados y la única forma de poder escribir era
+              adivinar que el texto «No me acuerdo del año» era un botón: quien
+              quería ponerle fecha a algo que tenía en «desconocido» no podía. */}
           <div className="row row--wrap">
             <label className="setting" style={{ flex: 1, minWidth: 130, marginBottom: 0 }}>
               <span className="setting__label">Año</span>
@@ -265,22 +269,22 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
                 min={1970}
                 max={2100}
                 value={anio ?? ''}
-                disabled={anio === null}
                 placeholder="Desconocido"
-                onChange={(event) => setAnio(Number(event.target.value))}
+                onChange={(event) => {
+                  // Vaciarlo es decir «no me acuerdo», no el año cero.
+                  const valor = event.target.value.trim();
+                  setAnio(valor === '' ? null : Number(valor));
+                  if (valor === '') setDia('');
+                }}
               />
             </label>
-            <label
-              className="setting"
-              style={{ flex: 1, minWidth: 150, marginBottom: 0, opacity: anio === null ? 0.45 : 1 }}
-            >
+            <label className="setting" style={{ flex: 1, minWidth: 150, marginBottom: 0 }}>
               <span className="setting__label">
                 Día <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>(opcional)</span>
               </span>
               <input
                 type="date"
                 value={dia}
-                disabled={anio === null}
                 onChange={(event) => {
                   setDia(event.target.value);
                   // Si pones el día, el año se deduce solo.
@@ -336,18 +340,16 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
             />
           </label>
 
+          {/* Un atajo para vaciar los dos campos de golpe; el estado de verdad
+              lo manda el campo del año, que se puede dejar en blanco a mano. */}
           <button
             type="button"
             className="chip"
             style={{ marginTop: 10 }}
             aria-pressed={anio === null}
             onClick={() => {
-              if (anio === null) {
-                setAnio(new Date().getFullYear());
-              } else {
-                setAnio(null);
-                setDia('');
-              }
+              setAnio(anio === null ? new Date().getFullYear() : null);
+              setDia('');
             }}
           >
             No me acuerdo del año
