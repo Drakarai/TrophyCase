@@ -2141,3 +2141,27 @@ a {
   border-style: dashed;
   color: var(--text-soft);
 }
+
+/* Formulario para apuntar una rejugada. */
+.rejugada {
+  margin-top: 10px;
+  padding: 13px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Cada vez es pulsable para corregir su fecha. */
+.veces__editar {
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--text-soft);
+  border-radius: 4px;
+}
+
+.veces__editar:hover {
+  color: var(--accent-text);
+}

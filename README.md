@@ -40,8 +40,12 @@ esquina.
   la misma división por consolas que los demás años. Si algún día te acuerdas,
   se lo pones desde su ficha.
 - **Rejugadas.** Si te vuelves a pasar un juego, se apunta como otra vez más y
-  aparece en el año de cada partida, sin duplicar el registro. Las baldosas
-  indican de cuál se trata («2.ª vez»), numeradas por orden cronológico.
+  aparece en el año de cada partida, sin duplicar el registro. De cada vez
+  guardas el año, opcionalmente el día exacto, o «desconocido» si no te
+  acuerdas; y puedes corregirla o borrarla después. La lista va ordenada por
+  fecha, no por el orden en que la apuntaste, así que meter una partida
+  anterior recoloca las demás. Las baldosas indican de cuál se trata
+  («2.ª vez»).
 - **Nota de 0 a 5 estrellas, con medias.** Pulsa la mitad izquierda de una
   estrella para media, la derecha para entera. Volver a pulsar la misma nota la
   quita.

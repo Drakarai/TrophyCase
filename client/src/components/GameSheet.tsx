@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
-import { etiquetaAnio, formatDate } from '../lib/format';
+import { formatDate } from '../lib/format';
 import type { ArtImage, ArtType, GameDetail, Platform, ProviderStatus } from '../lib/types';
 import { Sheet } from './Sheet';
 import { StarInput } from './StarRating';
 import { TrophyPanel } from './TrophyPanel';
+import { VecesPasado } from './VecesPasado';
 import type { Notify } from './Toasts';
 
 interface Props {
@@ -146,54 +147,6 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
             <div className="card__title">Datos</div>
             <div className="meta-grid">
               <div className="meta">
-                <div className="meta__label">Año en que lo pasaste</div>
-                {game.year === null ? (
-                  <button
-                    type="button"
-                    className="meta__value"
-                    style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left' }}
-                    onClick={() => void patch({ year: new Date().getFullYear() })}
-                  >
-                    Desconocido ✎
-                  </button>
-                ) : (
-                  <input
-                    className="meta__value"
-                    type="number"
-                    min={1970}
-                    max={2100}
-                    defaultValue={game.year}
-                    style={{ width: '100%', border: 'none', background: 'transparent', outline: 'none' }}
-                    onBlur={(event) => {
-                      const year = Number(event.target.value);
-                      if (year !== game.year) void patch({ year });
-                    }}
-                  />
-                )}
-                {game.year !== null && (
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    style={{ marginTop: 4, padding: '2px 0' }}
-                    onClick={() => void patch({ year: null, beatenAt: null })}
-                  >
-                    No me acuerdo
-                  </button>
-                )}
-              </div>
-              <label className="meta">
-                <div className="meta__label">Fecha exacta</div>
-                <input
-                  className="meta__value"
-                  type="date"
-                  defaultValue={game.beatenAt ?? ''}
-                  style={{ width: '100%', border: 'none', background: 'transparent', outline: 'none' }}
-                  onBlur={(event) => {
-                    if ((event.target.value || null) !== game.beatenAt) void patch({ beatenAt: event.target.value || null });
-                  }}
-                />
-              </label>
-              <div className="meta">
                 <div className="meta__label">Consola</div>
                 <button
                   type="button"
@@ -254,59 +207,7 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
             )}
           </div>
 
-          {game.status === 'beaten' && (
-            <div className="card">
-              <div className="card__title">Veces que te lo has pasado</div>
-              <ol className="veces">
-                <li>
-                  <span className="veces__num">1.ª</span>
-                  <span className="veces__fecha">
-                    {game.beatenAt ? formatDate(game.beatenAt) : `en ${etiquetaAnio(game.year).toLowerCase()}`}
-                  </span>
-                </li>
-                {game.replays.map((replay, indice) => (
-                  <li key={`${replay.year}-${replay.date}-${indice}`}>
-                    <span className="veces__num">{indice + 2}.ª</span>
-                    <span className="veces__fecha">
-                      {replay.date ? formatDate(replay.date) : `en ${etiquetaAnio(replay.year).toLowerCase()}`}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Quitar esta vez"
-                      onClick={() =>
-                        api
-                          .deleteReplay(game.id, indice)
-                          .then(onChange)
-                          .catch((err: ApiError) => notify(err.message, 'bad'))
-                      }
-                    >
-                      ✕
-                    </button>
-                  </li>
-                ))}
-              </ol>
-              <button
-                type="button"
-                className="btn btn--sm"
-                style={{ marginTop: 10 }}
-                onClick={() =>
-                  api
-                    .addReplay(game.id)
-                    .then((actualizado) => {
-                      onChange(actualizado);
-                      notify(`Apuntado: te lo has pasado ${actualizado.replays.length + 1} veces.`, 'good');
-                    })
-                    .catch((err: ApiError) => notify(err.message, 'bad'))
-                }
-              >
-                🔁 Me lo he vuelto a pasar
-              </button>
-              <p className="muted" style={{ marginTop: 8 }}>
-                Aparecerá también en el año de cada rejugada.
-              </p>
-            </div>
-          )}
+          {game.status === 'beaten' && <VecesPasado game={game} onChange={onChange} notify={notify} />}
 
           <div className="card">
             <div className="card__title">Imágenes</div>

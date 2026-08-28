@@ -152,9 +152,26 @@ export function parseReplays(value) {
       year: parseYear(entrada?.year),
       date: parseDate(entrada?.date),
     }))
-    // De más antigua a más reciente, que es como se leen.
-    .sort((a, b) => a.year - b.year || String(a.date ?? '').localeCompare(String(b.date ?? '')))
+    // De más antigua a más reciente, que es como se leen. Las que no tienen
+    // año van al final: no se pueden situar en el tiempo.
+    .sort(compararPartidas)
     .slice(0, 50);
+}
+
+/**
+ * Ordena dos partidas de la más antigua a la más reciente.
+ *
+ * Sin año no se puede situar en el tiempo, así que va al final. Dentro del mismo
+ * año, la que tiene día exacto va antes que la que sólo tiene el año.
+ *
+ * @param {{year: number|null, date: string|null}} a
+ * @param {{year: number|null, date: string|null}} b
+ */
+export function compararPartidas(a, b) {
+  const anioA = a.year ?? Number.POSITIVE_INFINITY;
+  const anioB = b.year ?? Number.POSITIVE_INFINITY;
+  if (anioA !== anioB) return anioA - anioB;
+  return String(a.date ?? '9999-99-99').localeCompare(String(b.date ?? '9999-99-99'));
 }
 
 /** Clave para ordenar títulos ignorando artículos y acentos. */

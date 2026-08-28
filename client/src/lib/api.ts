@@ -93,7 +93,8 @@ export const api = {
   deleteGame: (id: string) => request<void>(`/games/${id}`, { method: 'DELETE' }),
 
   // --- rejugadas ---
-  addReplay: (id: string, body: { year?: number; date?: string | null } = {}) =>
+  // `year: null` significa «no me acuerdo»; omitir la clave significa «hoy».
+  addReplay: (id: string, body: { year?: number | null; date?: string | null } = {}) =>
     request<{ game: GameDetail }>(`/games/${id}/replays`, { method: 'POST', body: json(body) }).then((r) => r.game),
   deleteReplay: (id: string, indice: number) =>
     request<{ game: GameDetail }>(`/games/${id}/replays/${indice}`, { method: 'DELETE' }).then((r) => r.game),

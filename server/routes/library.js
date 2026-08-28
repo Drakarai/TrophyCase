@@ -90,9 +90,19 @@ libraryRouter.delete('/games/:id', async (req, res, next) => {
  */
 libraryRouter.post('/games/:id/replays', async (req, res, next) => {
   try {
+    const cuerpo = req.body ?? {};
     const hoy = new Date();
-    const date = req.body?.date === undefined ? hoy.toISOString().slice(0, 10) : req.body.date;
-    const year = req.body?.year ?? (date ? Number(String(date).slice(0, 4)) : hoy.getFullYear());
+
+    // Se distingue «no me han mandado nada» de «me han mandado null», que
+    // significa que no se acuerda. Con `??` las dos cosas parecían iguales y no
+    // había forma de apuntar una rejugada sin año.
+    const date = 'date' in cuerpo ? cuerpo.date : hoy.toISOString().slice(0, 10);
+    const year =
+      'year' in cuerpo
+        ? cuerpo.year
+        : date
+          ? Number(String(date).slice(0, 4))
+          : hoy.getFullYear();
 
     const updated = await store.updateGame(req.params.id, (game) => {
       hydrateGame(game);
