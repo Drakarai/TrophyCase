@@ -55,31 +55,102 @@ async function query(endpoint, body) {
 const quote = (value) => `"${String(value).replace(/["\\]/g, '')}"`;
 
 /**
+ * @typedef {object} ResultadoPlataformas
+ * @property {string[]} platforms  slugs canónicos reconocidos
+ * @property {string|null} matchedTitle  con qué juego de IGDB se ha casado
+ * @property {number|null} igdbId
+ * @property {number[]} sinMapear  ids de plataforma que IGDB dio y no conozco
+ * @property {'ok'|'sin-resultados'|'sin-plataformas'|'sin-mapear'} estado
+ */
+
+/** Campos que se piden siempre. `id` explícito para no depender del implícito. */
+const CAMPOS = 'fields id, name, platforms;';
+
+/**
  * Plataformas en las que salió un juego, buscándolo por nombre.
+ *
+ * Se intenta en tres pasadas, de la más precisa a la más laxa. La API de IGDB
+ * ha ido renombrando campos (`category` pasó a `game_type`), así que filtrar de
+ * más es la forma más fácil de quedarse sin resultados; si la pasada estricta
+ * no devuelve nada, se afloja.
+ *
  * @param {string} title
  * @param {{steamAppId?: number|null}} [hints]
- * @returns {Promise<{platforms: string[], matchedTitle: string|null, igdbId: number|null}>}
+ * @returns {Promise<ResultadoPlataformas>}
  */
 export async function findPlatforms(title, hints = {}) {
-  // Si tenemos el appid de Steam, el enlace externo da una coincidencia exacta.
+  // Con el appid de Steam, el enlace externo da una coincidencia exacta y nos
+  // ahorra adivinar por nombre.
   if (hints.steamAppId) {
-    const byStore = await bySteamAppId(hints.steamAppId).catch(() => null);
-    if (byStore) return byStore;
+    const porTienda = await bySteamAppId(hints.steamAppId).catch(() => null);
+    if (porTienda && porTienda.platforms.length > 0) return porTienda;
   }
-  const rows = await query(
-    'games',
-    `search ${quote(title)};
-     fields name, platforms, category, first_release_date;
-     where version_parent = null & category = (0,4,8,9,10,11);
-     limit 8;`,
-  );
-  if (!Array.isArray(rows) || rows.length === 0) return { platforms: [], matchedTitle: null, igdbId: null };
-  const best = pickBestMatch(rows, title);
+
+  const intentos = [
+    // 1) Búsqueda descartando ediciones y versiones alternativas.
+    `search ${quote(title)}; ${CAMPOS} where version_parent = null; limit 15;`,
+    // 2) Búsqueda a secas, por si el filtro anterior se lo llevó todo por
+    //    delante o el campo ya no existe.
+    `search ${quote(title)}; ${CAMPOS} limit 15;`,
+    // 3) Por nombre parecido, para títulos que el buscador no casa bien.
+    `${CAMPOS} where name ~ *${quote(title)}*; limit 15;`,
+  ];
+
+  /** @type {any[]} */
+  let filas = [];
+  for (const consulta of intentos) {
+    filas = await query('games', consulta).catch(() => []);
+    if (Array.isArray(filas) && filas.length > 0) break;
+  }
+
+  if (!Array.isArray(filas) || filas.length === 0) {
+    return { platforms: [], matchedTitle: null, igdbId: null, sinMapear: [], estado: 'sin-resultados' };
+  }
+
+  const mejor = elegirMejor(filas, title);
+  const ids = Array.isArray(mejor?.platforms) ? mejor.platforms.map(Number) : [];
+  const { slugs, sinMapear } = mapPlatforms(ids);
+
   return {
-    platforms: mapPlatforms(best?.platforms),
-    matchedTitle: best?.name ?? null,
-    igdbId: Number(best?.id) || null,
+    platforms: slugs,
+    matchedTitle: mejor?.name ?? null,
+    igdbId: Number(mejor?.id) || null,
+    sinMapear,
+    estado: slugs.length > 0 ? 'ok' : ids.length > 0 ? 'sin-mapear' : 'sin-plataformas',
   };
+}
+
+/** Normaliza un título para compararlo: sin acentos, signos ni mayúsculas. */
+const clave = (texto) =>
+  String(texto)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/**
+ * De los resultados, el que más probablemente sea el juego que buscas.
+ *
+ * IGDB ordena por relevancia, pero el primero puede ser un DLC o una edición
+ * sin plataformas. Se prefiere, por este orden: coincidencia exacta de título
+ * con plataformas, cualquiera con plataformas, y sólo si no hay nada mejor, el
+ * primero.
+ */
+function elegirMejor(filas, title) {
+  const buscado = clave(title);
+  const conPlataformas = filas.filter((fila) => Array.isArray(fila?.platforms) && fila.platforms.length > 0);
+
+  const exacto = conPlataformas.find((fila) => clave(fila?.name) === buscado);
+  if (exacto) return exacto;
+
+  // Sin coincidencia exacta, el que más plataformas tenga suele ser la ficha
+  // principal del juego y no una edición suelta.
+  if (conPlataformas.length > 0) {
+    return conPlataformas.reduce((a, b) => (b.platforms.length > a.platforms.length ? b : a));
+  }
+
+  return filas.find((fila) => clave(fila?.name) === buscado) ?? filas[0];
 }
 
 /** @param {number} appId */
@@ -92,28 +163,33 @@ async function bySteamAppId(appId) {
   );
   const game = Array.isArray(rows) ? rows[0]?.game : null;
   if (!game) return null;
+  const ids = Array.isArray(game.platforms) ? game.platforms.map(Number) : [];
+  const { slugs, sinMapear } = mapPlatforms(ids);
   return {
-    platforms: mapPlatforms(game.platforms),
+    platforms: slugs,
     matchedTitle: game.name ?? null,
     igdbId: Number(game.id) || null,
+    sinMapear,
+    estado: slugs.length > 0 ? 'ok' : 'sin-plataformas',
   };
 }
 
-/** IGDB ordena por relevancia, pero una coincidencia exacta de título gana. */
-function pickBestMatch(rows, title) {
-  const wanted = title.toLowerCase().trim();
-  return rows.find((row) => String(row?.name ?? '').toLowerCase().trim() === wanted) ?? rows[0];
-}
-
-/** @param {unknown} ids */
+/**
+ * Traduce ids de plataforma de IGDB a slugs propios, y dice cuáles no conoce
+ * para poder ampliarlo cuando aparezca alguno nuevo.
+ *
+ * @param {number[]} ids
+ * @returns {{slugs: string[], sinMapear: number[]}}
+ */
 function mapPlatforms(ids) {
-  if (!Array.isArray(ids)) return [];
   const slugs = new Set();
+  const sinMapear = [];
   for (const id of ids) {
-    const slug = IGDB_PLATFORM_MAP[Number(id)];
+    const slug = IGDB_PLATFORM_MAP[id];
     if (slug && slug !== 'other') slugs.add(slug);
+    else if (!slug) sinMapear.push(id);
   }
-  return [...slugs];
+  return { slugs: [...slugs], sinMapear };
 }
 
 export async function testCredentials() {

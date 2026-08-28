@@ -49,7 +49,19 @@ settingsRouter.post('/test/:provider', async (req, res, next) => {
     },
     igdb: async () => {
       await igdb.testCredentials();
-      return 'IGDB responde correctamente.';
+      // Comprobar sólo las credenciales no vale de mucho: lo que falla en la
+      // práctica es la búsqueda. Se prueba con un juego multiplataforma que
+      // existe seguro y se enseña lo que devuelve.
+      const prueba = await igdb.findPlatforms('Hollow Knight');
+      if (prueba.estado === 'ok') {
+        return `IGDB funciona. Prueba con «Hollow Knight»: encontró «${prueba.matchedTitle}» en ${prueba.platforms.length} plataformas.`;
+      }
+      if (prueba.estado === 'sin-resultados') {
+        return 'Las credenciales valen, pero la búsqueda no devuelve nada. Avísame con este mensaje.';
+      }
+      return `Las credenciales valen, pero la prueba dio «${prueba.estado}» con «${prueba.matchedTitle}»${
+        prueba.sinMapear.length > 0 ? ` (identificadores sin mapear: ${prueba.sinMapear.join(', ')})` : ''
+      }. Avísame con este mensaje.`;
     },
   };
   const test = tests[req.params.provider];

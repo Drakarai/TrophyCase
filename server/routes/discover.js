@@ -111,8 +111,19 @@ async function resolvePlatforms(title, steamAppId, hints) {
     try {
       const resultado = await igdb.findPlatforms(title, { steamAppId });
       for (const slug of resultado.platforms) add(slug, 'igdb');
-      if (resultado.platforms.length === 0) {
-        notes.push('IGDB no encontró este juego, así que elige tú la consola.');
+
+      // Un «no lo encuentra» a secas no dice nada. Interesa distinguir si el
+      // problema es el nombre, la ficha de IGDB, o un hueco en mi traducción de
+      // plataformas —que es lo único que puedo arreglar yo—.
+      if (resultado.estado === 'sin-resultados') {
+        notes.push(`IGDB no tiene ningún juego que se llame «${title}». Elige tú la consola.`);
+      } else if (resultado.estado === 'sin-plataformas') {
+        notes.push(`IGDB encontró «${resultado.matchedTitle}» pero su ficha no dice en qué consolas salió.`);
+      } else if (resultado.estado === 'sin-mapear') {
+        notes.push(
+          `IGDB encontró «${resultado.matchedTitle}», pero sus consolas no me suenan ` +
+            `(identificadores ${resultado.sinMapear.join(', ')}). Dímelo y las añado.`,
+        );
       }
     } catch (err) {
       notes.push(`IGDB no pudo responder (${err.message}). Elige tú la consola.`);
