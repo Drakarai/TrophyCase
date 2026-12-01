@@ -320,6 +320,110 @@ export async function getPlayerProgress(npCommunicationId, npServiceName = 'trop
   return conseguidos;
 }
 
+/**
+ * «PT228H56M33S» → minutos. Es el formato ISO 8601 en el que Sony da el tiempo
+ * de juego.
+ * @param {unknown} valor
+ */
+export function minutosDeDuracion(valor) {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(String(valor ?? ''));
+  if (!m) return null;
+  const [, d, h, min, seg] = m.map((x) => Number(x) || 0);
+  const total = Math.round(d * 1440 + h * 60 + min + seg / 60);
+  return total > 0 ? total : null;
+}
+
+/** Tus juegos de PS4 y PS5 con su tiempo jugado, tal como los da Sony. */
+function listarJugados() {
+  return cached('psn:jugados', TITULOS_TTL, async () => {
+    /** @type {Array<{titleId: string, name: string, minutos: number}>} */
+    const jugados = [];
+    let offset = 0;
+    while (jugados.length < 2000) {
+      const datos = await llamar('/gamelist/v2/users/me/titles', {
+        categories: 'ps4_game,ps5_native_game',
+        limit: 200,
+        offset,
+      });
+      const tanda = Array.isArray(datos?.titles) ? datos.titles : [];
+      for (const t of tanda) {
+        const minutos = minutosDeDuracion(t?.playDuration);
+        if (!t?.titleId || !minutos) continue;
+        jugados.push({ titleId: String(t.titleId), name: String(t.name ?? ''), minutos });
+      }
+      const total = Number(datos?.totalItemCount);
+      offset += tanda.length;
+      if (tanda.length === 0 || (Number.isFinite(total) && offset >= total)) break;
+    }
+    return jugados;
+  });
+}
+
+/**
+ * Qué lista de trofeos (npCommunicationId) corresponde a cada juego de tu
+ * lista de jugados. Sony los identifica con códigos distintos —el juego por su
+ * «CUSA…/PPSA…» y los trofeos por su «NPWR…»— y sólo da la traducción de cinco
+ * en cinco.
+ * @param {string[]} titleIds
+ */
+async function traducirTitulos(titleIds) {
+  /** @type {Map<string, string>} titleId -> npCommunicationId */
+  const traduccion = new Map();
+  for (let i = 0; i < titleIds.length; i += 5) {
+    const tanda = titleIds.slice(i, i + 5);
+    const datos = await llamar('/trophy/v1/users/me/titles/trophyTitles', { npTitleIds: tanda.join(',') });
+    for (const t of Array.isArray(datos?.titles) ? datos.titles : []) {
+      const np = t?.trophyTitles?.[0]?.npCommunicationId;
+      if (t?.npTitleId && np) traduccion.set(String(t.npTitleId), String(np));
+    }
+  }
+  return traduccion;
+}
+
+/**
+ * Cuánto has jugado a cada juego, por su lista de trofeos.
+ *
+ * Primero se emparejan por nombre (el del juego y el de su lista de trofeos
+ * casi siempre coinciden) y sólo lo que no case se pregunta a Sony, que es más
+ * lento. Sony sólo cuenta el tiempo de PS4 y PS5.
+ *
+ * @param {string[]} buscados los npCommunicationId que interesan
+ * @returns {Promise<Map<string, number>>} npCommunicationId -> minutos
+ */
+export async function getPlaytimes(buscados) {
+  const quiero = new Set(buscados);
+  /** @type {Map<string, number>} */
+  const resultado = new Map();
+  if (quiero.size === 0) return resultado;
+
+  const [jugados, titulos] = await Promise.all([listarJugados(), listTitles()]);
+  const porNombre = new Map();
+  for (const t of titulos) {
+    if (quiero.has(t.npCommunicationId)) porNombre.set(normalise(t.title), t.npCommunicationId);
+  }
+
+  const sinCasar = [];
+  for (const juego of jugados) {
+    const np = porNombre.get(normalise(juego.name));
+    if (np) resultado.set(np, Math.max(resultado.get(np) ?? 0, juego.minutos));
+    else sinCasar.push(juego);
+  }
+
+  // Lo que falte, preguntando a Sony; con tope, que son llamadas de cinco en cinco.
+  if (resultado.size < quiero.size && sinCasar.length > 0) {
+    const traduccion = await cached(
+      `psn:traduccion:${sinCasar.slice(0, 60).map((j) => j.titleId).join(',')}`,
+      TITULOS_TTL,
+      async () => Object.fromEntries(await traducirTitulos(sinCasar.slice(0, 60).map((j) => j.titleId))),
+    );
+    for (const juego of sinCasar) {
+      const np = traduccion[juego.titleId];
+      if (np && quiero.has(np)) resultado.set(np, Math.max(resultado.get(np) ?? 0, juego.minutos));
+    }
+  }
+  return resultado;
+}
+
 /** Comprueba el NPSSO. Se usa desde Ajustes. */
 export async function testCredentials() {
   await deleteCache(CLAVE_TOKEN);

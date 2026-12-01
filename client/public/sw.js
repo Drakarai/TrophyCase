@@ -14,7 +14,7 @@
  * falla y te lo dice, que es mejor que fingir que se ha guardado.
  */
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL_CACHE = `trophycase-shell-${VERSION}`;
 const API_CACHE = `trophycase-api-${VERSION}`;
 const IMAGE_CACHE = `trophycase-img-${VERSION}`;

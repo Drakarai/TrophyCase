@@ -14,6 +14,7 @@ import type {
   SettingsView,
   SyncAllResult,
   TrophySource,
+  TrofeoReciente,
 } from './types';
 
 /**
@@ -142,6 +143,14 @@ export const api = {
       method: 'POST',
       body: json(body),
     }),
+  /** Apunta a mano las horas de una versión; `null` las borra. */
+  setPlaytime: (id: string, platform: string, minutos: number | null) =>
+    request<{ game: GameDetail }>(`/games/${id}/playtime`, {
+      method: 'PUT',
+      body: json({ platform, minutos }),
+    }).then((r) => r.game),
+  recentTrophies: (limit = 12) =>
+    request<{ recientes: TrofeoReciente[] }>(`/games/trophies/recent?limit=${limit}`).then((r) => r.recientes),
   syncAllTrophies: () => request<SyncAllResult>('/games/trophies/sync-all', { method: 'POST' }),
   /** Lo que te falta para completar cada versión, lo más cerca primero. */
   pendingTrophies: (max?: number) =>

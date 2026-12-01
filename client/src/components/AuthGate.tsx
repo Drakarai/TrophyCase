@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Lock, LogIn, Trophy } from 'lucide-react';
+import { Lock, LogIn } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
+import { Logo } from './Logo';
 
 interface Props {
   hasAccount: boolean;
@@ -41,9 +42,7 @@ export function AuthGate({ hasAccount, onDone }: Props) {
   return (
     <div className="gate">
       <form className="gate__card" onSubmit={submit}>
-        <div className="gate__mark" aria-hidden>
-          <Trophy />
-        </div>
+        <Logo className="gate__mark" size={52} />
         <h1 className="gate__title">TrophyCase</h1>
         <p className="gate__sub">
           {setup

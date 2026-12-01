@@ -4,14 +4,25 @@ import * as steam from '../providers/steam.js';
 import * as ra from '../providers/retroachievements.js';
 import * as psn from '../providers/playstation.js';
 import * as sgdb from '../providers/steamgriddb.js';
-import { buildGame, applyPatch, buildTrophy, hydrateGame, ValidationError } from '../model.js';
+import { buildGame, applyPatch, buildTrophy, hydrateGame, parseTiempo, ValidationError } from '../model.js';
+import { getCredentials } from '../config.js';
 import { isPlatform, platformName, trophySourceFor } from '../platforms.js';
 
 export const libraryRouter = express.Router();
 
-/** Las cuentas de un puñado de trofeos. */
+const TIPOS = ['bronze', 'silver', 'gold', 'platinum'];
+
+/**
+ * Las cuentas de un puñado de trofeos: cuántos hay, cuántos tienes, de qué
+ * tipo, y si está completado o platinado y desde cuándo.
+ */
 function estadisticas(trophies) {
   const unlocked = trophies.filter((t) => t.unlocked).length;
+  const porTipo = (lista) => Object.fromEntries(TIPOS.map((tipo) => [tipo, lista.filter((t) => t.tier === tipo).length]));
+  const platino = trophies.find((t) => t.tier === 'platinum') ?? null;
+  const completo = trophies.length > 0 && unlocked === trophies.length;
+  // La fecha en que quedó completo es la del último trofeo que conseguiste.
+  const ultima = trophies.reduce((max, t) => (t.unlocked && t.unlockedAt && t.unlockedAt > max ? t.unlockedAt : max), '');
   return {
     total: trophies.length,
     unlocked,
@@ -19,6 +30,12 @@ function estadisticas(trophies) {
     points: trophies.reduce((sum, t) => sum + (t.unlocked ? t.points ?? 0 : 0), 0),
     totalPoints: trophies.reduce((sum, t) => sum + (t.points ?? 0), 0),
     sources: [...new Set(trophies.map((t) => t.source))],
+    tiers: { defined: porTipo(trophies), earned: porTipo(trophies.filter((t) => t.unlocked)) },
+    // Sólo los juegos de PlayStation tienen platino (y no todos: los pequeños no).
+    platinum: platino
+      ? { earned: platino.unlocked, at: platino.unlockedAt ?? null, rarity: platino.rarity ?? null, icon: platino.icon ?? null }
+      : null,
+    completedAt: completo ? ultima || null : null,
   };
 }
 
@@ -106,6 +123,123 @@ libraryRouter.delete('/games/:id', async (req, res, next) => {
     const removed = await store.deleteGame(req.params.id);
     if (!removed) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Horas jugadas ----------------------------------------------------------
+
+/**
+ * Apunta a mano cuánto has jugado a una versión. `null` lo borra, y entonces
+ * la próxima sincronización vuelve a traerlo de Steam o PlayStation si puede.
+ */
+libraryRouter.put('/games/:id/playtime', async (req, res, next) => {
+  try {
+    const cuerpo = req.body ?? {};
+    const updated = await store.updateGame(req.params.id, (game) => {
+      hydrateGame(game);
+      const version = versionDe(game, cuerpo.platform);
+      Object.assign(version, parseTiempo({ minutos: cuerpo.minutos, minutosOrigen: 'manual' }));
+    });
+    if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
+    res.json({ game: { ...summarise(updated), trophies: updated.trophies } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Trae las horas de Steam y PlayStation para las versiones enlazadas.
+ * Lo apuntado a mano no se toca.
+ *
+ * @param {any[]} juegos ya hidratados
+ * @returns {Promise<{actualizados: number, avisos: string[]}>}
+ */
+async function sincronizarHoras(juegos) {
+  const avisos = [];
+  const credenciales = await getCredentials();
+  const automatica = (v) => v.minutosOrigen !== 'manual';
+
+  /** @type {Map<number, number>} */
+  let deSteam = new Map();
+  const conSteam = juegos.some((g) => g.versions.some((v) => v.steamAppId && automatica(v)));
+  if (conSteam && credenciales.steamApiKey && credenciales.steamId) {
+    try {
+      deSteam = await steam.getOwnedPlaytimes();
+    } catch (err) {
+      avisos.push(`Horas de Steam: ${err.message}`);
+    }
+  }
+
+  /** @type {Map<string, number>} */
+  let dePsn = new Map();
+  const buscados = juegos.flatMap((g) =>
+    g.versions.filter((v) => v.psnNpCommunicationId && automatica(v)).map((v) => v.psnNpCommunicationId),
+  );
+  if (buscados.length > 0 && credenciales.playstationNpsso) {
+    try {
+      dePsn = await psn.getPlaytimes(buscados);
+    } catch (err) {
+      avisos.push(`Horas de PlayStation: ${err.message}`);
+    }
+  }
+
+  let actualizados = 0;
+  for (const juego of juegos) {
+    const cambios = [];
+    for (const v of juego.versions) {
+      if (!automatica(v)) continue;
+      const steamMin = v.steamAppId ? deSteam.get(v.steamAppId) : undefined;
+      const psnMin = v.psnNpCommunicationId ? dePsn.get(v.psnNpCommunicationId) : undefined;
+      const [minutos, origen] = steamMin ? [steamMin, 'steam'] : psnMin ? [psnMin, 'playstation'] : [null, null];
+      if (minutos && minutos !== v.minutos) cambios.push([v.platform, minutos, origen]);
+    }
+    if (cambios.length === 0) continue;
+    await store.updateGame(juego.id, (g) => {
+      hydrateGame(g);
+      for (const [plataforma, minutos, origen] of cambios) {
+        const version = g.versions.find((v) => v.platform === plataforma);
+        if (version && version.minutosOrigen !== 'manual') Object.assign(version, { minutos, minutosOrigen: origen });
+      }
+    });
+    actualizados += 1;
+  }
+  return { actualizados, avisos };
+}
+
+// --- Trofeos recientes -------------------------------------------------------
+
+/** Los últimos trofeos que has conseguido, de toda la biblioteca. Para el inicio. */
+libraryRouter.get('/games/trophies/recent', async (req, res, next) => {
+  try {
+    const limite = Math.min(Math.max(Number(req.query.limit) || 12, 1), 50);
+    const juegos = (await store.listGames()).map(hydrateGame);
+    const recientes = [];
+    for (const game of juegos) {
+      for (const t of game.trophies) {
+        if (!t.unlocked || !t.unlockedAt) continue;
+        recientes.push({
+          gameId: game.id,
+          title: game.title,
+          art: { grid: game.art.grid, gridThumb: game.art.gridThumb, icon: game.art.icon },
+          platform: t.platform,
+          platformName: platformName(t.platform),
+          trophy: {
+            id: t.id,
+            name: t.name,
+            description: t.description,
+            icon: t.icon,
+            tier: t.tier,
+            rarity: t.rarity,
+            unlockedAt: t.unlockedAt,
+            source: t.source,
+          },
+        });
+      }
+    }
+    recientes.sort((a, b) => b.trophy.unlockedAt.localeCompare(a.trophy.unlockedAt));
+    res.json({ recientes: recientes.slice(0, limite) });
   } catch (err) {
     next(err);
   }
@@ -557,11 +691,20 @@ libraryRouter.post('/games/trophies/sync-all', async (_req, res, next) => {
       }
     }
 
+    // Los tipos de trofeo que se perdieron antes de que se guardaran.
+    await rellenarTipos(todos).catch((err) => avisos.push(`Tipos de trofeo: ${err.message}`));
+
+    // Las horas van de una vez para toda la biblioteca: Steam las da todas en
+    // una sola llamada y PlayStation en unas pocas.
+    const horas = await sincronizarHoras(todos);
+    avisos.push(...horas.avisos);
+
     res.json({
       revisados: candidatos.length,
       omitidos: todos.length - candidatos.length,
       nuevos,
       juegos: cambiados,
+      horas: horas.actualizados,
       // Sólo interesan unos pocos avisos: la lista entera no la va a leer nadie.
       avisos: avisos.slice(0, 3),
     });
@@ -569,6 +712,52 @@ libraryRouter.post('/games/trophies/sync-all', async (_req, res, next) => {
     next(err);
   }
 });
+
+/**
+ * Recupera el tipo (bronce, plata, oro, platino) de los trofeos de PlayStation
+ * que se guardaron sin él: antes no se guardaba y se perdía al escribir. Sale
+ * del catálogo del juego, que se guarda un mes en caché, así que cuesta una
+ * llamada por juego la primera vez y ninguna después.
+ *
+ * @param {any[]} juegos ya hidratados
+ * @returns {Promise<number>} cuántos juegos se han arreglado
+ */
+async function rellenarTipos(juegos) {
+  const credenciales = await getCredentials();
+  if (!credenciales.playstationNpsso) return 0;
+  let arreglados = 0;
+  for (const juego of juegos) {
+    const versiones = juego.versions.filter(
+      (v) =>
+        v.psnNpCommunicationId &&
+        juego.trophies.some((t) => t.platform === v.platform && t.source === 'playstation' && !t.tier),
+    );
+    if (versiones.length === 0) continue;
+    /** @type {Array<[string, Map<string, string|null>]>} */
+    const catalogos = [];
+    for (const v of versiones) {
+      try {
+        const catalogo = await psn.getTrophies(v.psnNpCommunicationId, v.psnServiceName ?? 'trophy');
+        catalogos.push([v.platform, new Map(catalogo.map((t) => [t.externalId, t.tier]))]);
+      } catch {
+        /* sin catálogo se queda como estaba; se reintentará la próxima vez */
+      }
+    }
+    if (catalogos.length === 0) continue;
+    await store.updateGame(juego.id, (g) => {
+      hydrateGame(g);
+      for (const [plataforma, tipos] of catalogos) {
+        for (const t of g.trophies) {
+          if (t.platform === plataforma && t.source === 'playstation' && !t.tier && t.externalId) {
+            t.tier = tipos.get(t.externalId) ?? null;
+          }
+        }
+      }
+    });
+    arreglados += 1;
+  }
+  return arreglados;
+}
 
 /**
  * Relee el progreso de un juego y marca lo que falte.
@@ -630,6 +819,9 @@ libraryRouter.post('/games/:id/trophies/sync', async (req, res, next) => {
     const game = await store.getGame(req.params.id);
     if (!game) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     hydrateGame(game);
+    // Las horas, de paso; que fallen no impide releer los trofeos.
+    await sincronizarHoras([game]).catch(() => null);
+    await rellenarTipos([game]).catch(() => null);
     const { changed } = await sincronizarProgreso(game);
     const updated = await store.getGame(req.params.id);
     hydrateGame(updated);

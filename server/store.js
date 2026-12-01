@@ -67,6 +67,7 @@ function rowToTrophy(row) {
     unlockedAt: row.unlocked_at ?? null,
     source: row.source,
     platform: row.platform ?? null,
+    tier: row.tier ?? null,
     order: Number(row.sort_order),
   };
 }
@@ -114,6 +115,7 @@ const trophyValues = (trophy, gameId, index) => [
   trophy.unlockedAt ?? null,
   trophy.source ?? 'manual',
   trophy.platform ?? null,
+  trophy.tier ?? null,
   Number.isFinite(trophy.order) ? trophy.order : index,
 ];
 
@@ -124,8 +126,8 @@ const UPSERT_GAME = `${INSERT_GAME} ON CONFLICT(id) DO UPDATE SET ${gameColumns
   .join(', ')}`;
 const INSERT_TROPHY =
   `INSERT INTO trophies (id, game_id, external_id, name, description, icon, icon_locked,
-     points, hidden, rarity, unlocked, unlocked_at, source, platform, sort_order)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+     points, hidden, rarity, unlocked, unlocked_at, source, platform, tier, sort_order)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 // --- biblioteca ------------------------------------------------------------
 

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
+  Award,
+  House,
+  LayoutGrid,
+  List,
   ArrowUpDown,
   Bookmark,
   ChartColumn,
@@ -34,6 +38,13 @@ import {
   type SortMode,
 } from './lib/format';
 import type { Game, GameDetail, Platform, ProviderStatus } from './lib/types';
+import { idDeRuta, juegoDeRuta, RUTA, rutaDeJuego, vistaDeRuta, type Vista } from './lib/rutas';
+import { logrosDe } from './lib/format';
+import { Inicio } from './components/Inicio';
+import { Logo } from './components/Logo';
+import { ListaJuegos } from './components/ListaJuegos';
+import { Paleta, type Orden } from './components/Paleta';
+import { Vitrina } from './components/Vitrina';
 import { AccionesRapidas } from './components/AccionesRapidas';
 import { AddGameWizard } from './components/AddGameWizard';
 import { CazaSheet } from './components/CazaSheet';
@@ -47,8 +58,8 @@ import { Toasts, useToasts } from './components/Toasts';
 /** Lo que eliges en Ajustes. «Sistema» sigue al modo claro u oscuro del móvil o del PC. */
 export type Tema = 'claro' | 'oscuro' | 'sistema';
 type Grouping = 'year' | 'platform';
-/** Los pendientes viven aparte: mezclarlos con lo pasado ahogaría la estantería. */
-type Vista = 'estanteria' | 'pendientes';
+/** Cómo se enseña la estantería: carátulas por años o una tabla. */
+type Modo = 'caratulas' | 'lista';
 type Overlay = 'add' | 'settings' | 'stats' | 'caza' | null;
 
 /**
@@ -147,7 +158,17 @@ export function App() {
   // hacerlo cada vez que cambian los datos.
   const plegadoInicial = useRef<Set<string>>(new Set());
 
-  const [vista, setVista] = useState<Vista>('estanteria');
+  // La pantalla sale de la dirección, así que se puede guardar, compartir y
+  // volver con el botón de atrás. Si la dirección es la de una ficha, se abre
+  // la estantería y, en cuanto cargue la biblioteca, esa ficha.
+  const fichaPorAbrir = useRef<string | null>(idDeRuta(window.location.pathname));
+  const [vista, setVista] = useState<Vista>(() =>
+    fichaPorAbrir.current ? 'estanteria' : vistaDeRuta(window.location.pathname),
+  );
+  const [modo, setModo] = useState<Modo>(() =>
+    localStorage.getItem('trophycase:modo') === 'lista' ? 'lista' : 'caratulas',
+  );
+  const [paleta, setPaleta] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [openGame, setOpenGame] = useState<GameDetail | null>(null);
@@ -260,6 +281,37 @@ export function App() {
     [notify],
   );
 
+  // Atrás y adelante del navegador cambian de pantalla.
+  useEffect(() => {
+    const alVolver = () => {
+      if (window.location.pathname.startsWith('/juego/')) return;
+      setVista(vistaDeRuta(window.location.pathname));
+    };
+    window.addEventListener('popstate', alVolver);
+    // Si se entró por la dirección de una ficha, debajo queda la estantería:
+    // cerrar la ficha te deja ahí y no en la misma dirección otra vez.
+    if (fichaPorAbrir.current) window.history.replaceState(null, '', RUTA.estanteria);
+    return () => window.removeEventListener('popstate', alVolver);
+  }, []);
+
+  // La ficha por la que se entró, en cuanto esté la biblioteca.
+  useEffect(() => {
+    const trozo = fichaPorAbrir.current;
+    if (!trozo || games.length === 0) return;
+    fichaPorAbrir.current = null;
+    const juego = juegoDeRuta(games, trozo);
+    if (juego) openDetail(juego);
+    else notify('Ese juego ya no está en tu biblioteca.', 'bad');
+  }, [games, openDetail, notify]);
+
+  // Con una ficha abierta, la dirección es la suya. El panel ya ha metido su
+  // entrada en el historial (los efectos de los hijos van antes), así que
+  // basta con ponerle nombre; al cerrarse, volver deja la de la pantalla.
+  const fichaAbierta = openGame ? rutaDeJuego(openGame) : null;
+  useEffect(() => {
+    if (fichaAbierta) window.history.replaceState(window.history.state, '', fichaAbierta);
+  }, [fichaAbierta]);
+
   /** Un cambio en la ficha se refleja en la estantería sin recargar todo. */
   const applyGame = useCallback((updated: GameDetail) => {
     setOpenGame(updated);
@@ -366,21 +418,55 @@ export function App() {
   // cuántos están puestos: si no, no se ve que la lista está recortada.
   const pendientesTotal = useMemo(() => games.filter((g) => g.status === 'pending').length, [games]);
   const pasadosTotal = useMemo(() => games.filter((g) => g.status === 'beaten').length, [games]);
+  const logros = useMemo(() => logrosDe(games), [games]);
+  const platinosTotal = logros.filter((l) => l.tipo === 'platino').length;
+  const completadosTotal = logros.length;
+  const hoy = new Date();
+
+  // El título de la pestaña dice dónde estás.
+  useEffect(() => {
+    const nombres: Record<Vista, string> = {
+      inicio: 'TrophyCase',
+      estanteria: 'Estantería · TrophyCase',
+      pendientes: 'Pendientes · TrophyCase',
+      vitrina: 'Vitrina · TrophyCase',
+    };
+    document.title = openGame ? `${openGame.title} · TrophyCase` : nombres[vista];
+  }, [vista, openGame]);
+
   const jugandoTotal = useMemo(
     () => games.filter((g) => g.status === 'playing' || Boolean(g.replayingOn)).length,
     [games],
   );
 
-  // «/» lleva al buscador, como en casi cualquier web con uno.
+  // Atajos de teclado: «/» busca, «N» añade, Ctrl+K abre la paleta y las
+  // flechas se mueven por las carátulas.
   const buscador = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const alPulsar = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaleta((abierta) => !abierta);
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const donde = event.target as HTMLElement | null;
       if (donde && (donde.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(donde.tagName))) return;
-      if (!buscador.current || document.querySelector('.overlay')) return;
-      event.preventDefault();
-      buscador.current.focus();
+      if (document.querySelector('.overlay')) return;
+
+      if (event.key === '/' && buscador.current) {
+        event.preventDefault();
+        buscador.current.focus();
+      } else if (event.key.toLowerCase() === 'n' && !event.shiftKey) {
+        event.preventDefault();
+        setOverlay('add');
+      } else if (event.key.startsWith('Arrow') && donde?.classList.contains('channel')) {
+        const destino = vecina(donde, event.key);
+        if (destino) {
+          event.preventDefault();
+          destino.focus();
+        }
+      }
     };
     document.addEventListener('keydown', alPulsar);
     return () => document.removeEventListener('keydown', alPulsar);
@@ -424,10 +510,16 @@ export function App() {
         const cabeza = resultado.juegos.slice(0, 3).map((j) => `${j.title} (+${j.nuevos})`).join(', ');
         const resto = resultado.juegos.length > 3 ? ` y ${resultado.juegos.length - 3} más` : '';
         notify(`${resultado.nuevos} trofeos nuevos: ${cabeza}${resto}.`, 'good');
-      } else if (resultado.revisados === 0) {
+      } else if (resultado.revisados === 0 && !resultado.horas) {
         notify('Ningún juego tiene trofeos de Steam, RetroAchievements o PlayStation enganchados todavía.');
-      } else {
+      } else if (!resultado.horas) {
         notify(`Al día: ${resultado.revisados} juegos revisados, nada nuevo.`, 'good');
+      }
+      if (resultado.horas > 0) {
+        notify(
+          `Horas al día en ${resultado.horas} ${resultado.horas === 1 ? 'juego' : 'juegos'}.`,
+          'good',
+        );
       }
       for (const aviso of resultado.avisos) notify(aviso, 'bad');
     } catch (err) {
@@ -499,26 +591,92 @@ export function App() {
     );
   }
 
-  const titulo = vista === 'estanteria' ? 'Estantería' : 'Pendientes';
-  const subtitulo =
-    vista === 'estanteria'
-      ? `${pasadosTotal} ${pasadosTotal === 1 ? 'juego pasado' : 'juegos pasados'}${
-          jugandoTotal > 0 ? ` · ${jugandoTotal} jugando ahora` : ''
-        }`
-      : `${pendientesTotal} ${pendientesTotal === 1 ? 'juego por jugar' : 'juegos por jugar'}`;
+  const TITULOS: Record<Vista, string> = {
+    inicio: 'Inicio',
+    estanteria: 'Estantería',
+    pendientes: 'Pendientes',
+    vitrina: 'Vitrina',
+  };
+  const titulo = TITULOS[vista];
+  const subtitulo: Record<Vista, string> = {
+    inicio: hoy.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }),
+    estanteria: `${pasadosTotal} ${pasadosTotal === 1 ? 'juego pasado' : 'juegos pasados'}${
+      jugandoTotal > 0 ? ` · ${jugandoTotal} jugando ahora` : ''
+    }`,
+    pendientes: `${pendientesTotal} ${pendientesTotal === 1 ? 'juego por jugar' : 'juegos por jugar'}`,
+    vitrina: `${platinosTotal} ${platinosTotal === 1 ? 'platino' : 'platinos'} · ${completadosTotal} ${
+      completadosTotal === 1 ? 'juego completado' : 'juegos completados'
+    }`,
+  };
   const cambiarVista = (siguiente: Vista) => {
+    if (siguiente !== vista) window.history.pushState(null, '', RUTA[siguiente]);
     setVista(siguiente);
     window.scrollTo({ top: 0 });
   };
+  const cambiarModo = (siguiente: Modo) => {
+    setModo(siguiente);
+    try {
+      localStorage.setItem('trophycase:modo', siguiente);
+    } catch {
+      /* el modo dura lo que la pestaña */
+    }
+  };
+
+  const ordenes: Orden[] = [
+    { id: 'inicio', titulo: 'Ir al inicio', icono: <House />, hacer: () => cambiarVista('inicio') },
+    { id: 'estanteria', titulo: 'Ir a la estantería', icono: <LibraryBig />, hacer: () => cambiarVista('estanteria') },
+    { id: 'pendientes', titulo: 'Ir a pendientes', icono: <Bookmark />, hacer: () => cambiarVista('pendientes') },
+    {
+      id: 'vitrina',
+      titulo: 'Ir a la vitrina',
+      claves: 'platinos completados',
+      icono: <Award />,
+      hacer: () => cambiarVista('vitrina'),
+    },
+    { id: 'anadir', titulo: 'Añadir un juego', pista: 'N', icono: <Plus />, hacer: () => setOverlay('add') },
+    {
+      id: 'caza',
+      titulo: 'Cazador de platinos',
+      claves: 'trofeos faltan',
+      icono: <Trophy />,
+      hacer: () => setOverlay('caza'),
+    },
+    { id: 'stats', titulo: 'Tus números', claves: 'estadisticas', icono: <ChartColumn />, hacer: () => setOverlay('stats') },
+    ...(providers.steamProgress || providers.retroachievements || providers.playstation
+      ? [
+          {
+            id: 'sync',
+            titulo: 'Sincronizar trofeos y horas',
+            icono: <RefreshCw />,
+            hacer: () => void sincronizarTodo(),
+          },
+        ]
+      : []),
+    {
+      id: 'modo',
+      titulo: modo === 'lista' ? 'Ver la estantería en carátulas' : 'Ver la estantería en lista',
+      claves: 'tabla vista',
+      icono: modo === 'lista' ? <LayoutGrid /> : <List />,
+      hacer: () => {
+        cambiarModo(modo === 'lista' ? 'caratulas' : 'lista');
+        cambiarVista('estanteria');
+      },
+    },
+    {
+      id: 'tema',
+      titulo: oscuro ? 'Cambiar al tema claro' : 'Cambiar al tema oscuro',
+      icono: oscuro ? <Sun /> : <Moon />,
+      hacer: () => setTema(oscuro ? 'claro' : 'oscuro'),
+    },
+    { id: 'ajustes', titulo: 'Ajustes', icono: <Settings />, hacer: () => setOverlay('settings') },
+  ];
 
   return (
     <div className="app">
       {/* Escritorio: la navegación vive en una barra lateral fija. */}
       <aside className="sidebar" aria-label="Navegación">
         <div className="sidebar__marca">
-          <span className="marca" aria-hidden>
-            <Trophy />
-          </span>
+          <Logo className="marca" />
           TrophyCase
         </div>
 
@@ -528,6 +686,14 @@ export function App() {
 
         <nav className="nav">
           <span className="nav__seccion">Biblioteca</span>
+          <button
+            type="button"
+            className="nav__item"
+            aria-current={vista === 'inicio' ? 'page' : undefined}
+            onClick={() => cambiarVista('inicio')}
+          >
+            <House aria-hidden /> Inicio
+          </button>
           <button
             type="button"
             className="nav__item"
@@ -548,6 +714,15 @@ export function App() {
           </button>
 
           <span className="nav__seccion">Trofeos</span>
+          <button
+            type="button"
+            className="nav__item"
+            aria-current={vista === 'vitrina' ? 'page' : undefined}
+            onClick={() => cambiarVista('vitrina')}
+          >
+            <Award aria-hidden /> Vitrina
+            {platinosTotal > 0 && <span className="nav__cuenta">{platinosTotal}</span>}
+          </button>
           <button
             type="button"
             className="nav__item"
@@ -598,7 +773,10 @@ export function App() {
                   <input
                     autoFocus
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      if (vista === 'inicio' || vista === 'vitrina') cambiarVista('estanteria');
+                    }}
                     placeholder="Buscar en tu estantería…"
                     aria-label="Buscar en tu estantería"
                   />
@@ -617,12 +795,10 @@ export function App() {
               </div>
             ) : (
               <>
-                <span className="marca" aria-hidden>
-                  <Trophy />
-                </span>
+                <Logo className="marca" />
                 <div className="pagehead__titulos">
                   <h1 className="pagehead__titulo">{titulo}</h1>
-                  {!loading && <p className="pagehead__sub">{subtitulo}</p>}
+                  {!loading && <p className="pagehead__sub">{subtitulo[vista]}</p>}
                 </div>
 
                 {games.length > 0 && (
@@ -631,7 +807,10 @@ export function App() {
                     <input
                       ref={buscador}
                       value={query}
-                      onChange={(event) => setQuery(event.target.value)}
+                      onChange={(event) => {
+                      setQuery(event.target.value);
+                      if (vista === 'inicio' || vista === 'vitrina') cambiarVista('estanteria');
+                    }}
                       onKeyDown={(event) => {
                         if (event.key === 'Escape') {
                           setQuery('');
@@ -648,6 +827,16 @@ export function App() {
                     )}
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  className="btn btn--sm pagehead__paleta"
+                  onClick={() => setPaleta(true)}
+                  title="Buscar y hacer cualquier cosa"
+                >
+                  <span className="kbd">Ctrl</span>
+                  <span className="kbd">K</span>
+                </button>
 
                 {/* Móvil y tableta: lo que en el escritorio está en la barra lateral. */}
                 <div className="pagehead__acciones">
@@ -699,11 +888,34 @@ export function App() {
           </div>
         )}
 
-        {games.length > 0 && (
+        {games.length > 0 && (vista === 'estanteria' || vista === 'pendientes') && (
           <>
             <div className="toolbar">
-              {vista === 'estanteria' && (
-                <div className="segmented segmented--sm" role="group" aria-label="Agrupar la estantería">
+              <div className="segmented segmented--sm" role="group" aria-label="Cómo verla">
+                <button
+                  type="button"
+                  className="segmented__opcion"
+                  aria-pressed={modo === 'caratulas'}
+                  aria-label="Carátulas"
+                  title="Carátulas"
+                  onClick={() => cambiarModo('caratulas')}
+                >
+                  <LayoutGrid aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  className="segmented__opcion"
+                  aria-pressed={modo === 'lista'}
+                  aria-label="Lista"
+                  title="Lista"
+                  onClick={() => cambiarModo('lista')}
+                >
+                  <List aria-hidden />
+                </button>
+              </div>
+
+              {vista === 'estanteria' && modo === 'caratulas' && (
+                <div className="segmented segmented--sm toolbar__agrupar" role="group" aria-label="Agrupar la estantería">
                   <button
                     type="button"
                     className="segmented__opcion"
@@ -723,16 +935,23 @@ export function App() {
                 </div>
               )}
 
-              <label className="toolbar__orden">
-                <ArrowUpDown aria-hidden />
-                <select value={sort} onChange={(event) => setSort(event.target.value as SortMode)} aria-label="Ordenar">
-                  {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
-                    <option key={mode} value={mode}>
-                      {SORT_LABELS[mode]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {/* En la lista se ordena pulsando la cabecera de cada columna. */}
+              {modo === 'caratulas' && (
+                <label className="toolbar__orden toolbar__ordenar">
+                  <ArrowUpDown aria-hidden />
+                  <select
+                    value={sort}
+                    onChange={(event) => setSort(event.target.value as SortMode)}
+                    aria-label="Ordenar"
+                  >
+                    {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
+                      <option key={mode} value={mode}>
+                        {SORT_LABELS[mode]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
               <div className="spacer" />
 
@@ -852,7 +1071,7 @@ export function App() {
           </div>
         )}
 
-        {!loading && vista === 'estanteria' && games.length === 0 && (
+        {!loading && (vista === 'estanteria' || vista === 'inicio') && games.length === 0 && (
           <div className="empty">
             <div className="empty__mark">
               <Gamepad2 aria-hidden />
@@ -880,7 +1099,9 @@ export function App() {
 
         {vista === 'pendientes' && (
           <>
-            {pendientes.length === 0 ? (
+            {pendientes.length > 0 && modo === 'lista' ? (
+              <ListaJuegos games={pendientes} platforms={platformMap} onOpen={openDetail} />
+            ) : pendientes.length === 0 ? (
               <div className="empty">
                 <div className="empty__mark">
                   <Bookmark aria-hidden />
@@ -925,11 +1146,31 @@ export function App() {
           </>
         )}
 
+        {!loading && vista === 'inicio' && games.length > 0 && (
+          <Inicio
+            games={games}
+            platforms={platformMap}
+            objetivo={objetivoAnual > 0 ? <Objetivo hechos={pasadosEsteAnio} meta={objetivoAnual} /> : null}
+            onOpen={openDetail}
+            onVer={(destino) => (destino === 'caza' || destino === 'stats' ? setOverlay(destino) : cambiarVista(destino))}
+          />
+        )}
+
+        {!loading && vista === 'vitrina' && <Vitrina games={games} platforms={platformMap} onOpen={openDetail} />}
+
         {vista === 'estanteria' && objetivoAnual > 0 && (
           <Objetivo hechos={pasadosEsteAnio} meta={objetivoAnual} />
         )}
 
-        {vista === 'estanteria' && jugando.length > 0 && (
+        {vista === 'estanteria' && modo === 'lista' && (
+          <ListaJuegos
+            games={visible.filter((game) => game.status !== 'pending')}
+            platforms={platformMap}
+            onOpen={openDetail}
+          />
+        )}
+
+        {vista === 'estanteria' && modo === 'caratulas' && jugando.length > 0 && (
           <section className="year playing">
             <div className="year__head" style={{ cursor: 'default' }}>
               <span className="year__plate year__plate--playing">
@@ -961,6 +1202,7 @@ export function App() {
         )}
 
         {vista === 'estanteria' &&
+          modo === 'caratulas' &&
           grouping === 'year' &&
           yearSections.map((section) => {
             const key = `y-${section.year}`;
@@ -1011,6 +1253,7 @@ export function App() {
           })}
 
         {vista === 'estanteria' &&
+          modo === 'caratulas' &&
           grouping === 'platform' &&
           platformSections.map((section) => {
             const key = `p-${section.slug}`;
@@ -1077,11 +1320,25 @@ export function App() {
         <button
           type="button"
           className="tab"
+          aria-current={vista === 'inicio' && !overlay ? 'page' : undefined}
+          onClick={() => cambiarVista('inicio')}
+        >
+          <House aria-hidden />
+          <span>Inicio</span>
+        </button>
+        <button
+          type="button"
+          className="tab"
           aria-current={vista === 'estanteria' && !overlay ? 'page' : undefined}
           onClick={() => cambiarVista('estanteria')}
         >
           <LibraryBig aria-hidden />
           <span>Estantería</span>
+        </button>
+        <button type="button" className="tab tab--anadir" onClick={() => setOverlay('add')} aria-label="Añadir un juego">
+          <span className="tab__burbuja">
+            <Plus aria-hidden />
+          </span>
         </button>
         <button
           type="button"
@@ -1092,18 +1349,14 @@ export function App() {
           <Bookmark aria-hidden />
           <span>Pendientes</span>
         </button>
-        <button type="button" className="tab tab--anadir" onClick={() => setOverlay('add')} aria-label="Añadir un juego">
-          <span className="tab__burbuja">
-            <Plus aria-hidden />
-          </span>
-        </button>
-        <button type="button" className="tab" aria-pressed={overlay === 'caza'} onClick={() => setOverlay('caza')}>
-          <Trophy aria-hidden />
-          <span>Cazador</span>
-        </button>
-        <button type="button" className="tab" aria-pressed={overlay === 'stats'} onClick={() => setOverlay('stats')}>
-          <ChartColumn aria-hidden />
-          <span>Números</span>
+        <button
+          type="button"
+          className="tab"
+          aria-current={vista === 'vitrina' && !overlay ? 'page' : undefined}
+          onClick={() => cambiarVista('vitrina')}
+        >
+          <Award aria-hidden />
+          <span>Vitrina</span>
         </button>
       </nav>
 
@@ -1180,6 +1433,16 @@ export function App() {
         />
       )}
 
+      {paleta && (
+        <Paleta
+          ordenes={ordenes}
+          games={games}
+          platforms={platformMap}
+          onOpen={openDetail}
+          onClose={() => setPaleta(false)}
+        />
+      )}
+
       <Toasts toasts={toasts} dismiss={dismiss} />
     </div>
   );
@@ -1226,4 +1489,35 @@ function Objetivo({ hechos, meta }: { hechos: number; meta: number }) {
       </p>
     </section>
   );
+}
+
+/**
+ * La carátula a la que lleva una flecha desde otra: izquierda y derecha, la de
+ * al lado; arriba y abajo, la de la fila de encima o de debajo que más se le
+ * alinee, aunque esté en otra sección.
+ */
+function vecina(desde: HTMLElement, tecla: string): HTMLElement | null {
+  const todas = [...document.querySelectorAll<HTMLElement>('.channel')].filter((el) => el.offsetParent !== null);
+  const i = todas.indexOf(desde);
+  if (i === -1) return null;
+  if (tecla === 'ArrowLeft') return todas[i - 1] ?? null;
+  if (tecla === 'ArrowRight') return todas[i + 1] ?? null;
+  if (tecla !== 'ArrowUp' && tecla !== 'ArrowDown') return null;
+  const yo = desde.getBoundingClientRect();
+  const centro = yo.left + yo.width / 2;
+  const abajo = tecla === 'ArrowDown';
+  let mejor: HTMLElement | null = null;
+  let mejorDistancia = Infinity;
+  for (const otra of todas) {
+    const r = otra.getBoundingClientRect();
+    const dy = abajo ? r.top - yo.top : yo.top - r.top;
+    if (dy < 8) continue;
+    // Manda la fila más cercana; dentro de ella, la columna más alineada.
+    const distancia = dy * 10_000 + Math.abs(r.left + r.width / 2 - centro);
+    if (distancia < mejorDistancia) {
+      mejorDistancia = distancia;
+      mejor = otra;
+    }
+  }
+  return mejor;
 }

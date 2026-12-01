@@ -139,6 +139,35 @@ export async function getPlayerProgress(appId) {
 }
 
 /**
+ * Cuánto has jugado a cada juego de tu biblioteca de Steam, en minutos.
+ *
+ * Sale de una sola llamada (GetOwnedGames) para la biblioteca entera, así que
+ * sincronizar las horas de cien juegos cuesta lo mismo que de uno. Se guarda
+ * diez minutos para que la sincronización de todos los juegos no la repita.
+ * Necesita que «Detalles del juego» esté en público en tu perfil.
+ *
+ * @returns {Promise<Map<number, number>>} appid -> minutos
+ */
+export async function getOwnedPlaytimes() {
+  const key = await requireKey();
+  const { steamId } = await getCredentials();
+  if (!steamId) {
+    throw new ProviderError('Falta tu SteamID64 en Ajustes: sin él no se pueden leer tus horas.', 400, NAME);
+  }
+  const pares = await cached(`steam:playtime:${steamId}`, 10 * 60 * 1000, async () => {
+    const url =
+      `${API}/IPlayerService/GetOwnedGames/v1/?key=${key}&steamid=${steamId}` +
+      '&include_played_free_games=1&skip_unvetted_apps=0';
+    const data = await fetchJson(url, { provider: NAME });
+    const juegos = Array.isArray(data?.response?.games) ? data.response.games : [];
+    return juegos
+      .map((j) => [Number(j?.appid), Number(j?.playtime_forever)])
+      .filter(([appid, minutos]) => appid > 0 && Number.isFinite(minutos) && minutos > 0);
+  });
+  return new Map(pares);
+}
+
+/**
  * Cabecera del juego en la tienda. Sirve de reserva cuando SteamGridDB no
  * tiene imágenes para el juego.
  * @param {number} appId

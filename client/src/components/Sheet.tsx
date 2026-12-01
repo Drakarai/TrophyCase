@@ -15,6 +15,9 @@ interface Props {
   sinArrastre?: boolean;
 }
 
+const ENFOCABLES =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /** Panel superpuesto. Se cierra con Escape, pinchando fuera, o con el gesto de
  *  volver del móvil. */
 export function Sheet({ title, onClose, children, narrow, headExtra, bare, sinArrastre }: Props) {
@@ -29,8 +32,38 @@ export function Sheet({ title, onClose, children, narrow, headExtra, bare, sinAr
   useCierreDeslizando({ capa, panel: hoja, onClose, activo: !sinArrastre });
 
   useEffect(() => {
+    // El foco entra en el panel al abrirse y vuelve a donde estaba al cerrarse.
+    // Antes se quedaba detrás: con el tabulador acababas recorriendo la
+    // estantería tapada sin ver por dónde ibas.
+    const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const marco = requestAnimationFrame(() => {
+      if (hoja.current && !hoja.current.contains(document.activeElement)) hoja.current.focus({ preventScroll: true });
+    });
+
     const alPulsarTecla = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') cerrar.current();
+      // Con varios paneles abiertos, sólo manda el de encima.
+      const capas = document.querySelectorAll('.overlay');
+      if (capas[capas.length - 1] !== capa.current) return;
+      if (event.key === 'Escape') {
+        cerrar.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !hoja.current) return;
+      // El tabulador da la vuelta dentro del panel en vez de escaparse.
+      const enfocables = [...hoja.current.querySelectorAll<HTMLElement>(ENFOCABLES)].filter(
+        (el) => el.offsetParent !== null || el === document.activeElement,
+      );
+      if (enfocables.length === 0) return;
+      const primero = enfocables[0];
+      const ultimo = enfocables[enfocables.length - 1];
+      const dentro = hoja.current.contains(document.activeElement);
+      if (event.shiftKey && (document.activeElement === primero || !dentro)) {
+        event.preventDefault();
+        ultimo.focus();
+      } else if (!event.shiftKey && (document.activeElement === ultimo || !dentro)) {
+        event.preventDefault();
+        primero.focus();
+      }
     };
     document.addEventListener('keydown', alPulsarTecla);
 
@@ -42,6 +75,8 @@ export function Sheet({ title, onClose, children, narrow, headExtra, bare, sinAr
     const cerrarPanel = abrirPanel(() => cerrar.current());
 
     return () => {
+      cancelAnimationFrame(marco);
+      if (previo && previo.isConnected) previo.focus({ preventScroll: true });
       document.removeEventListener('keydown', alPulsarTecla);
       document.body.style.overflow = overflowPrevio;
       cerrarPanel();
@@ -56,7 +91,14 @@ export function Sheet({ title, onClose, children, narrow, headExtra, bare, sinAr
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={`sheet${narrow ? ' sheet--narrow' : ''}`} role="dialog" aria-modal="true" ref={hoja}>
+      <div
+        className={`sheet${narrow ? ' sheet--narrow' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === 'string' ? title : undefined}
+        tabIndex={-1}
+        ref={hoja}
+      >
         {/* Sólo se ve en el móvil: avisa de que el panel se puede tirar hacia
             abajo para cerrarlo. */}
         {!sinArrastre && <span className="sheet__tirador" aria-hidden="true" />}

@@ -69,6 +69,12 @@ const SIN_TROFEOS: TrophyStats = {
   points: 0,
   totalPoints: 0,
   sources: [],
+  tiers: {
+    defined: { bronze: 0, silver: 0, gold: 0, platinum: 0 },
+    earned: { bronze: 0, silver: 0, gold: 0, platinum: 0 },
+  },
+  platinum: null,
+  completedAt: null,
 };
 
 /** La versión de un juego en una plataforma, si la hay. */
@@ -230,4 +236,87 @@ export function groupByPlatformThenYear(
           .map(([year, entradas]) => ({ year, apariciones: ordenar(entradas, sort) })),
       };
     });
+}
+
+// --- horas jugadas ----------------------------------------------------------
+
+/** «123 h», «1 h 20 min», «45 min». Por encima de diez horas los minutos sobran. */
+export function formatHoras(minutos: number | null | undefined): string {
+  if (!minutos || minutos <= 0) return '—';
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  if (horas >= 10 || resto === 0) return `${horas.toLocaleString('es-ES')} h`;
+  return `${horas} h ${resto} min`;
+}
+
+/** Lo jugado a un juego, sumando todas sus versiones. */
+export const minutosDe = (game: Game): number =>
+  game.versions.reduce((suma, v) => suma + (v.minutos ?? 0), 0);
+
+// --- platinos y juegos completados -------------------------------------------
+
+/**
+ * Cómo se llama completar un juego en cada sitio: PlayStation da platino (y
+ * los juegos pequeños, que no tienen, se quedan en el 100 %), Steam no tiene
+ * nada parecido y RetroAchievements lo llama «dominado».
+ */
+export type TipoLogro = 'platino' | 'cien' | 'dominado';
+
+export const NOMBRE_LOGRO: Record<TipoLogro, string> = {
+  platino: 'Platino',
+  cien: '100 %',
+  dominado: 'Dominado',
+};
+
+export interface Logro {
+  game: Game;
+  version: Version;
+  tipo: TipoLogro;
+  /** Cuándo: la fecha del platino o la del último trofeo. */
+  fecha: string | null;
+  /** Lo raro que es el platino (porcentaje de jugadores que lo tienen). */
+  rareza: number | null;
+}
+
+/**
+ * Todos tus platinos y juegos completados, del más reciente al más antiguo.
+ * Cada versión cuenta por separado: platinar el mismo juego en PS4 y en PS5
+ * son dos platinos, como en tu perfil de PlayStation.
+ */
+export function logrosDe(games: Game[]): Logro[] {
+  const logros: Logro[] = [];
+  for (const game of games) {
+    for (const version of game.versions) {
+      const s = version.trophyStats;
+      if (s.platinum?.earned) {
+        logros.push({ game, version, tipo: 'platino', fecha: s.platinum.at, rareza: s.platinum.rarity });
+      } else if (s.completedAt || (s.total > 0 && s.unlocked === s.total)) {
+        const tipo: TipoLogro = s.sources.includes('retroachievements') ? 'dominado' : 'cien';
+        logros.push({ game, version, tipo, fecha: s.completedAt, rareza: null });
+      }
+    }
+  }
+  return logros.sort((a, b) => String(b.fecha ?? '').localeCompare(String(a.fecha ?? '')));
+}
+
+/** «hace 3 días», «hace 2 meses»… para lo reciente. */
+export function haceCuanto(iso: string | null): string {
+  if (!iso) return '';
+  const fecha = new Date(iso);
+  const segundos = (Date.now() - fecha.getTime()) / 1000;
+  if (!Number.isFinite(segundos)) return '';
+  const rtf = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
+  const tramos: Array<[number, Intl.RelativeTimeFormatUnit]> = [
+    [60, 'second'],
+    [3600, 'minute'],
+    [86400, 'hour'],
+    [86400 * 30, 'day'],
+    [86400 * 365, 'month'],
+  ];
+  const divisores: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86400, month: 86400 * 30 };
+  for (const [limite, unidad] of tramos) {
+    if (Math.abs(segundos) < limite) return rtf.format(-Math.round(segundos / divisores[unidad]), unidad);
+  }
+  return rtf.format(-Math.round(segundos / (86400 * 365)), 'year');
 }

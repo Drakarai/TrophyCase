@@ -20,12 +20,32 @@ trazo ([Lucide](https://lucide.dev)) en vez de emojis. La tipografía va dentro
 de la app, así que se ve igual sin conexión. Todo está en
 `client/src/styles/theme.css`.
 
-En el ordenador, la tecla <kbd>/</kbd> lleva al buscador.
+En el ordenador hay atajos de teclado: <kbd>Ctrl</kbd>+<kbd>K</kbd> abre una
+paleta para saltar a cualquier juego, pantalla o acción escribiendo;
+<kbd>/</kbd> lleva al buscador, <kbd>N</kbd> añade un juego y las flechas se
+mueven por las carátulas.
 
 ---
 
 ## Qué hace
 
+- **Inicio.** Lo que estás jugando (con su banner y su progreso), tus cifras
+  del año, el objetivo, los últimos trofeos que has conseguido y los juegos a
+  los que les falta poco para completarse. Cada pantalla tiene su dirección
+  (`/estanteria`, `/pendientes`, `/vitrina`) y cada juego la suya
+  (`/juego/hollow-knight-3f2a91bc`), así que el botón de atrás funciona y se
+  pueden guardar en favoritos.
+- **Vitrina de platinos.** Tus platinos de PlayStation y los juegos que has
+  completado al 100 % (Steam) o dominado (RetroAchievements), del más reciente
+  al más antiguo, con la fecha y lo raro que es cada platino. Cada sitio se
+  cuenta con su nombre, sin mezclarlos. En *Tus números* además salen tus
+  trofeos de PlayStation por tipo: platino, oro, plata y bronce.
+- **Horas jugadas.** Steam y PlayStation las dan solas al sincronizar (Sony
+  sólo cuenta PS4 y PS5); para el resto, o si prefieres tu cuenta, se apuntan a
+  mano en la ficha, y lo apuntado a mano no lo pisa la sincronización.
+- **Estantería en carátulas o en lista.** La lista es una tabla con consola,
+  año, nota, trofeos y horas que se ordena pulsando cada columna: con muchos
+  juegos se recorre mucho antes.
 - **Buscador con reconocimiento automático.** Escribes el nombre y TrophyCase lo
   busca en SteamGridDB: se trae carátula, banner, logo e icono sin que tengas que
   hacer nada. Si no te gusta la portada, puedes cambiarla entre todas las que

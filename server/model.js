@@ -154,6 +154,30 @@ function parseEnlaces(src) {
   };
 }
 
+const ORIGENES_TIEMPO = ['steam', 'playstation', 'manual'];
+/** Tope de cordura: 100 000 horas son once años seguidos jugando. */
+const MAX_MINUTOS = 6_000_000;
+
+/**
+ * Cuánto has jugado a una versión. Lo dan Steam y PlayStation; en el resto de
+ * consolas, o si prefieres tu propia cuenta, se apunta a mano. Lo que pones a
+ * mano manda: la sincronización no lo pisa.
+ * @param {any} src
+ */
+export function parseTiempo(src) {
+  const minutos = Number(src?.minutos);
+  if (src?.minutos === null || src?.minutos === undefined || src?.minutos === '' || !Number.isFinite(minutos)) {
+    return { minutos: null, minutosOrigen: null };
+  }
+  if (minutos < 0 || minutos > MAX_MINUTOS) {
+    throw new ValidationError('Ese tiempo de juego no tiene sentido.');
+  }
+  return {
+    minutos: Math.round(minutos),
+    minutosOrigen: ORIGENES_TIEMPO.includes(src?.minutosOrigen) ? src.minutosOrigen : 'manual',
+  };
+}
+
 /**
  * Las versiones de un juego: una por cada plataforma en la que te lo has
  * jugado. Cada una lleva sus propios trofeos y su propio enlace al servicio
@@ -176,10 +200,10 @@ export function parseVersiones(value, plataformaBase) {
     if (typeof plataforma !== 'string' || !isPlatform(plataforma)) continue;
     // Si se cuela repetida, mandan los datos de la primera.
     if (porPlataforma.has(plataforma)) continue;
-    porPlataforma.set(plataforma, { platform: plataforma, ...parseEnlaces(entrada) });
+    porPlataforma.set(plataforma, { platform: plataforma, ...parseEnlaces(entrada), ...parseTiempo(entrada) });
   }
   if (porPlataforma.size === 0 && plataformaBase) {
-    porPlataforma.set(plataformaBase, { platform: plataformaBase, ...parseEnlaces(null) });
+    porPlataforma.set(plataformaBase, { platform: plataformaBase, ...parseEnlaces(null), ...parseTiempo(null) });
   }
   return [...porPlataforma.values()].slice(0, 20);
 }

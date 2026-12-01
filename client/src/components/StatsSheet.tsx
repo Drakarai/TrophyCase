@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Crown } from 'lucide-react';
-import { compararAnios, etiquetaAnio, expandirApariciones, formatRating } from '../lib/format';
+import { Crown, Trophy } from 'lucide-react';
+import {
+  compararAnios,
+  etiquetaAnio,
+  expandirApariciones,
+  formatHoras,
+  formatRating,
+  logrosDe,
+  minutosDe,
+} from '../lib/format';
 import type { Game, Platform } from '../lib/types';
 import { Sheet } from './Sheet';
 import { Stars } from './StarRating';
@@ -44,6 +52,18 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
 
 
   const resumen = useMemo(() => calcular(seleccion), [seleccion]);
+
+  // Los platinos cuentan en el año en que cayeron, no en el que te pasaste el
+  // juego: un platino de 2026 de algo que te pasaste en 2024 es de 2026.
+  const logros = useMemo(() => logrosDe(games), [games]);
+  // Las horas cuentan todo lo jugado, también lo que tienes a medias: es lo
+  // mismo que enseña el inicio.
+  const minutosTotales = useMemo(() => games.reduce((suma, g) => suma + minutosDe(g), 0), [games]);
+  const platinos = logros.filter(
+    (l) =>
+      l.tipo === 'platino' &&
+      (anio === null || (anio === 'desconocido' ? !l.fecha : l.fecha?.slice(0, 4) === String(anio))),
+  ).length;
 
   return (
     <Sheet
@@ -121,8 +141,23 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
                 <div className="stat__label">Trofeos logrados</div>
               </div>
               <div className="stat">
+                <div className="stat__value">{platinos}</div>
+                <div className="stat__label">{anio === null ? 'Platinos' : `Platinos en ${anio}`}</div>
+              </div>
+              {anio === null ? (
+                <div className="stat">
+                  <div className="stat__value">{minutosTotales > 0 ? formatHoras(minutosTotales) : '—'}</div>
+                  <div className="stat__label">Jugadas en total</div>
+                </div>
+              ) : (
+                <div className="stat">
+                  <div className="stat__value">{resumen.completados}</div>
+                  <div className="stat__label">Al 100 %</div>
+                </div>
+              )}
+              <div className="stat">
                 <div className="stat__value">{anio === null ? jugando : resumen.completados}</div>
-                <div className="stat__label">{anio === null ? 'Jugando ahora' : 'Al 100%'}</div>
+                <div className="stat__label">{anio === null ? 'Jugando ahora' : 'Completados'}</div>
               </div>
             </div>
 
@@ -145,6 +180,42 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
                   </div>
                   {resumen.mejor.review && <p className="destacado__resena">«{resumen.mejor.review}»</p>}
                 </div>
+              </div>
+            )}
+
+            {anio === null && resumen.tipos.platinum + resumen.tipos.gold + resumen.tipos.silver + resumen.tipos.bronze > 0 && (
+              <div className="card" style={{ marginBottom: 14 }}>
+                <div className="card__title">Trofeos de PlayStation por tipo</div>
+                <div className="tipos">
+                  {(
+                    [
+                      ['platinum', 'Platino'],
+                      ['gold', 'Oro'],
+                      ['silver', 'Plata'],
+                      ['bronze', 'Bronce'],
+                    ] as const
+                  ).map(([tipo, nombre]) => (
+                    <div key={tipo} className={`tipo tipo--${tipo}`}>
+                      <Trophy aria-hidden />
+                      <span className="tipo__valor">{resumen.tipos[tipo]}</span>
+                      <span className="tipo__nombre">{nombre}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {anio === null && resumen.masHoras.length > 0 && (
+              <div className="card" style={{ marginBottom: 14 }}>
+                <div className="card__title">A lo que más horas has echado</div>
+                <Barras
+                  filas={resumen.masHoras.map((game) => ({
+                    clave: game.id,
+                    etiqueta: game.title,
+                    valor: Math.round(minutosDe(game) / 60),
+                    texto: formatHoras(minutosDe(game)),
+                  }))}
+                />
               </div>
             )}
 
@@ -205,7 +276,11 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
   );
 }
 
-function Barras({ filas }: { filas: Array<{ clave: string; etiqueta: string; valor: number; color?: string }> }) {
+function Barras({
+  filas,
+}: {
+  filas: Array<{ clave: string; etiqueta: string; valor: number; color?: string; texto?: string }>;
+}) {
   const maximo = Math.max(1, ...filas.map((f) => f.valor));
   if (filas.length === 0) return <p className="muted">Nada que contar.</p>;
   return (
@@ -222,7 +297,7 @@ function Barras({ filas }: { filas: Array<{ clave: string; etiqueta: string; val
               }}
             />
           </span>
-          <span className="bar__count">{fila.valor}</span>
+          <span className="bar__count">{fila.texto ?? fila.valor}</span>
         </div>
       ))}
     </div>
@@ -253,6 +328,22 @@ function calcular(juegos: Game[]) {
     completados: juegos.filter((g) => g.trophyStats.total > 0 && g.trophyStats.unlocked === g.trophyStats.total).length,
     porAnio: [...porAnio.entries()].sort((a, b) => compararAnios(a[0], b[0])),
     porConsola: [...porConsola.entries()].sort((a, b) => b[1] - a[1]),
+    // Los trofeos de PlayStation que tienes, por tipo.
+    tipos: juegos.reduce(
+      (suma, g) => {
+        for (const v of g.versions) {
+          const e = v.trophyStats.tiers?.earned;
+          if (!e) continue;
+          suma.platinum += e.platinum;
+          suma.gold += e.gold;
+          suma.silver += e.silver;
+          suma.bronze += e.bronze;
+        }
+        return suma;
+      },
+      { platinum: 0, gold: 0, silver: 0, bronze: 0 },
+    ),
+    masHoras: [...juegos].filter((g) => minutosDe(g) > 0).sort((a, b) => minutosDe(b) - minutosDe(a)).slice(0, 5),
     mejor: ordenadosPorNota[0] ?? null,
     mejores: ordenadosPorNota.slice(0, 5),
   };

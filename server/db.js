@@ -131,6 +131,9 @@ const COLUMNAS_NUEVAS = [
   // A qué versión pertenece cada trofeo. Vacío en lo de antes: se rellena al
   // leerlo con la plataforma del juego, que era la única que había.
   { tabla: 'trophies', columna: 'platform', definicion: 'TEXT' },
+  // Bronce, plata, oro o platino (sólo PlayStation). Antes no se guardaba y se
+  // perdía al escribir: la sincronización lo recupera del catálogo de Sony.
+  { tabla: 'trophies', columna: 'tier', definicion: 'TEXT' },
 ];
 
 async function migrar() {

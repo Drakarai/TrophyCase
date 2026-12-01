@@ -29,6 +29,13 @@ export interface Trophy {
   order: number;
 }
 
+export interface TierCount {
+  bronze: number;
+  silver: number;
+  gold: number;
+  platinum: number;
+}
+
 export interface TrophyStats {
   total: number;
   unlocked: number;
@@ -36,6 +43,12 @@ export interface TrophyStats {
   points: number;
   totalPoints: number;
   sources: TrophySource[];
+  /** Cuántos hay y cuántos tienes de cada tipo (sólo PlayStation los tiene). */
+  tiers: { defined: TierCount; earned: TierCount };
+  /** El platino de esta versión, si el juego tiene. */
+  platinum: { earned: boolean; at: string | null; rarity: number | null; icon: string | null } | null;
+  /** Cuándo quedó completo (el último trofeo que conseguiste), o `null`. */
+  completedAt: string | null;
 }
 
 /** Lo que es del juego entero, da igual en qué plataforma te lo jugaras. */
@@ -62,6 +75,10 @@ export interface Version {
   retroAchievementsId: number | null;
   psnNpCommunicationId: string | null;
   psnServiceName: 'trophy' | 'trophy2' | null;
+  /** Cuánto has jugado a esta versión, en minutos. */
+  minutos: number | null;
+  /** De dónde sale: lo que apuntas a mano no lo pisa la sincronización. */
+  minutosOrigen: 'steam' | 'playstation' | 'manual' | null;
   trophyStats: TrophyStats;
 }
 
@@ -198,7 +215,19 @@ export interface SyncAllResult {
   omitidos: number;
   nuevos: number;
   juegos: Array<{ id: string; title: string; nuevos: number }>;
+  /** Cuántos juegos han actualizado sus horas. */
+  horas: number;
   avisos: string[];
+}
+
+/** Un trofeo que conseguiste hace poco, con su juego. Para el inicio. */
+export interface TrofeoReciente {
+  gameId: string;
+  title: string;
+  art: Pick<Art, 'grid' | 'gridThumb' | 'icon'>;
+  platform: string;
+  platformName: string;
+  trophy: Pick<Trophy, 'id' | 'name' | 'description' | 'icon' | 'tier' | 'rarity' | 'source'> & { unlockedAt: string };
 }
 
 export interface AuthState {

@@ -17,13 +17,14 @@ import {
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
-import { formatDate } from '../lib/format';
+import { formatDate, formatHoras, minutosDe } from '../lib/format';
 import type { ArtImage, ArtType, GameDetail, Platform, ProviderStatus } from '../lib/types';
 import { Sheet } from './Sheet';
 import { StarInput } from './StarRating';
 import { SelectorConsola } from './SelectorConsola';
 import { TrophyPanel } from './TrophyPanel';
 import { VecesPasado } from './VecesPasado';
+import { TiempoJugado } from './TiempoJugado';
 import type { Notify } from './Toasts';
 
 interface Props {
@@ -164,6 +165,7 @@ export function GameSheet({
               {game.status === 'beaten' && game.replays.length > 0 && (
                 <span className="pill">{game.replays.length + 1} veces</span>
               )}
+              {minutosDe(game) > 0 && <span className="pill">{formatHoras(minutosDe(game))}</span>}
               {/* Las plataformas en neutro, con su color sólo en el punto:
                   antes cada una era una pastilla de su color y la cabecera
                   parecía un arcoíris. */}
@@ -299,6 +301,11 @@ export function GameSheet({
                 <div className="meta__value">{formatDate(game.createdAt)}</div>
               </div>
             </div>
+
+            <div className="meta__label" style={{ marginTop: 16 }}>
+              Tiempo jugado
+            </div>
+            <TiempoJugado game={game} onChange={onChange} notify={notify} />
 
             {editingPlatform && (
               <div style={{ marginTop: 16 }}>
