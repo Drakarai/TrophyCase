@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, Bookmark, Check, Gamepad2, Search, Star, Trophy } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import type { ArtImage, CandidateDetail, GameDetail, Platform, SearchResult } from '../lib/types';
 import { Sheet } from './Sheet';
@@ -27,14 +28,7 @@ const STEP_LABELS: Record<Step, string> = {
 
 const STEP_ORDER: Step[] = ['buscar', 'consola', 'ficha', 'caratula'];
 
-export function AddGameWizard({
-  platforms,
-  families,
-  consolasFrecuentes,
-  onClose,
-  onCreated,
-  notify,
-}: Props) {
+export function AddGameWizard({ platforms, families, consolasFrecuentes, onClose, onCreated, notify }: Props) {
   const [step, setStep] = useState<Step>('buscar');
 
   // --- paso 1: búsqueda ---
@@ -171,13 +165,13 @@ export function AddGameWizard({
 
         {step === 'buscar' && (
           <>
-            <div className="field field--grow" style={{ marginBottom: 14 }}>
-              <span>🔍</span>
+            <div className="field field--grow" style={{ marginBottom: 16 }}>
+              <Search aria-hidden />
               <input
                 autoFocus
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
-                placeholder="Nombre del juego… (busca en SteamGridDB)"
+                placeholder="Nombre del juego"
               />
               {searching && <span className="spinner" />}
             </div>
@@ -185,7 +179,9 @@ export function AddGameWizard({
             {searchError && <div className="note note--bad">{searchError}</div>}
 
             {results && results.length === 0 && !searching && !searchError && (
-              <p className="muted">Sin resultados. Prueba con el título en inglés, que es como suele estar catalogado.</p>
+              <p className="muted">
+                Sin resultados. Prueba con el título en inglés, que es como suele estar catalogado.
+              </p>
             )}
 
             {results && results.length > 0 && (
@@ -198,8 +194,7 @@ export function AddGameWizard({
 
             {!results && !searching && (
               <p className="muted">
-                Escribe al menos dos letras. TrophyCase busca el juego en SteamGridDB y se trae sus carátulas
-                automáticamente.
+                Escribe el nombre del juego. Se busca en SteamGridDB y sus carátulas se traen solas.
               </p>
             )}
           </>
@@ -220,13 +215,15 @@ export function AddGameWizard({
                     <img
                       src={candidate.art.grid}
                       alt=""
-                      style={{ width: 62, borderRadius: 10, boxShadow: 'var(--shadow-sm)' }}
+                      style={{ width: 56, borderRadius: 9, boxShadow: 'var(--shadow-sm)' }}
                     />
                   )}
                   <div>
                     <strong style={{ fontSize: 18 }}>{candidate.game.name}</strong>
                     <div className="muted">
-                      {candidate.game.releaseYear ? `Salió en ${candidate.game.releaseYear}` : 'Año de salida desconocido'}
+                      {candidate.game.releaseYear
+                        ? `Salió en ${candidate.game.releaseYear}`
+                        : 'Año de salida desconocido'}
                     </div>
                   </div>
                 </div>
@@ -265,7 +262,7 @@ export function AddGameWizard({
                   aria-pressed={status === 'beaten'}
                   onClick={() => setStatus('beaten')}
                 >
-                  🏆 Ya me lo pasé
+                  <Trophy aria-hidden /> Ya me lo pasé
                 </button>
                 <button
                   type="button"
@@ -273,7 +270,7 @@ export function AddGameWizard({
                   aria-pressed={status === 'playing'}
                   onClick={() => setStatus('playing')}
                 >
-                  🎮 Lo estoy jugando
+                  <Gamepad2 aria-hidden /> Lo estoy jugando
                 </button>
                 <button
                   type="button"
@@ -281,7 +278,7 @@ export function AddGameWizard({
                   aria-pressed={status === 'pending'}
                   onClick={() => setStatus('pending')}
                 >
-                  📌 Lo tengo pendiente
+                  <Bookmark aria-hidden /> Lo tengo pendiente
                 </button>
               </div>
             </div>
@@ -374,7 +371,7 @@ export function AddGameWizard({
                     style={{ alignSelf: 'flex-end', padding: '9px 16px' }}
                     onClick={() => setFavorite((v) => !v)}
                   >
-                    ★ Favorito
+                    <Star aria-hidden /> Favorito
                   </button>
                 </div>
               </>
@@ -406,7 +403,7 @@ export function AddGameWizard({
                     type="button"
                     className="result"
                     onClick={() => setChosenGrid({ url: image.url, thumb: image.thumb })}
-                    style={chosenGrid?.url === image.url ? { boxShadow: 'var(--halo)', borderColor: 'var(--accent)' } : undefined}
+                    aria-pressed={chosenGrid?.url === image.url}
                   >
                     <div className="result__art">
                       <img src={image.thumb} alt="" loading="lazy" />
@@ -419,23 +416,24 @@ export function AddGameWizard({
         )}
       </div>
 
-      <footer className="sheet__head" style={{ borderTop: '1px solid var(--chrome-border)', borderBottom: 'none' }}>
-        {step !== 'buscar' && (
+      {/* El pie, abajo del todo aunque haya poco contenido: antes se quedaba
+          flotando a media pantalla con un hueco en blanco debajo. En el primer
+          paso no hay pie: se avanza tocando un resultado. */}
+      {step !== 'buscar' && (
+        <footer className="sheet__foot">
           <button
             type="button"
             className="btn"
             onClick={() => setStep(STEP_ORDER[Math.max(0, STEP_ORDER.indexOf(step) - 1)])}
           >
-            ← Atrás
+            <ArrowLeft aria-hidden /> Atrás
           </button>
-        )}
-        <div className="spacer" />
-        {step === 'caratula' ? (
-          <button type="button" className="btn btn--primary" onClick={save} disabled={saving || !platform}>
-            {saving ? <span className="spinner" /> : '🏆'} Guardar en la estantería
-          </button>
-        ) : (
-          step !== 'buscar' && (
+          <div className="spacer" />
+          {step === 'caratula' ? (
+            <button type="button" className="btn btn--primary" onClick={save} disabled={saving || !platform}>
+              {saving ? <span className="spinner" /> : <Check aria-hidden />} Guardar
+            </button>
+          ) : (
             <button
               type="button"
               className="btn btn--primary"
@@ -446,11 +444,11 @@ export function AddGameWizard({
                 setStep(next);
               }}
             >
-              Siguiente →
+              Siguiente <ArrowRight aria-hidden />
             </button>
-          )
-        )}
-      </footer>
+          )}
+        </footer>
+      )}
     </Sheet>
   );
 }
@@ -459,11 +457,7 @@ function SearchCard({ result, onPick }: { result: SearchResult; onPick: () => vo
   return (
     <button type="button" className="result" onClick={onPick} title={result.name}>
       <div className="result__art">
-        {result.thumb ? (
-          <img src={result.thumb} alt="" loading="lazy" />
-        ) : (
-          <span style={{ fontSize: 26, opacity: 0.35 }}>🎮</span>
-        )}
+        {result.thumb ? <img src={result.thumb} alt="" loading="lazy" /> : <Gamepad2 aria-hidden />}
       </div>
       <div className="result__name">
         {result.name}

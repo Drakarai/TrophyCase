@@ -10,7 +10,15 @@ sitios. También se puede ejecutar entera en tu ordenador si prefieres.
 La estética mezcla el **Menú de Wii** (cristal, plata, canales redondeados, el
 botón azul del dock) con la **estantería de Steam** (carátulas verticales, filas
 de logros, azul `#66c0f4`). Trae los dos temas y se cambia con el botón de la
-esquina.
+luna/sol del dock.
+
+Por dentro sigue unas pocas reglas para que todo se vea de una pieza: un solo
+color de acento por tema (el dorado queda para favoritos, platinos y 100 %), el
+color de cada consola sólo como un punto, Inter para leer y la letra redondeada
+del Menú de Wii sólo en titulares, e iconos de trazo
+([Lucide](https://lucide.dev)) en vez de emojis. Las tipografías van dentro de
+la app, así que se ven igual sin conexión. Todo está en
+`client/src/styles/theme.css`.
 
 ---
 

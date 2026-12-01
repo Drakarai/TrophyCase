@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Lock, LogIn, Trophy } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 
 interface Props {
@@ -40,7 +41,9 @@ export function AuthGate({ hasAccount, onDone }: Props) {
   return (
     <div className="gate">
       <form className="gate__card" onSubmit={submit}>
-        <div className="gate__mark">🏆</div>
+        <div className="gate__mark" aria-hidden>
+          <Trophy />
+        </div>
         <h1 className="gate__title">TrophyCase</h1>
         <p className="gate__sub">
           {setup
@@ -48,7 +51,7 @@ export function AuthGate({ hasAccount, onDone }: Props) {
             : 'Introduce tu contraseña para entrar.'}
         </p>
 
-        <label className="setting" style={{ marginBottom: setup ? 14 : 18 }}>
+        <label className="setting">
           <span className="setting__label">Contraseña</span>
           <input
             type="password"
@@ -61,7 +64,7 @@ export function AuthGate({ hasAccount, onDone }: Props) {
         </label>
 
         {setup && (
-          <label className="setting" style={{ marginBottom: 18 }}>
+          <label className="setting">
             <span className="setting__label">Repítela</span>
             <input
               type="password"
@@ -72,14 +75,15 @@ export function AuthGate({ hasAccount, onDone }: Props) {
           </label>
         )}
 
-        {error && <div className="note note--bad" style={{ marginBottom: 14 }}>{error}</div>}
+        {error && <div className="note note--bad">{error}</div>}
 
         <button type="submit" className="btn btn--primary gate__submit" disabled={busy || password.length === 0}>
-          {busy ? <span className="spinner" /> : setup ? '🔒' : '🎮'} {setup ? 'Crear contraseña' : 'Entrar'}
+          {busy ? <span className="spinner" /> : setup ? <Lock aria-hidden /> : <LogIn aria-hidden />}{' '}
+          {setup ? 'Crear contraseña' : 'Entrar'}
         </button>
 
         {setup && (
-          <p className="muted" style={{ marginTop: 14, textAlign: 'center' }}>
+          <p className="gate__pie">
             No hay forma de recuperarla: apúntala en tu gestor de contraseñas.
           </p>
         )}

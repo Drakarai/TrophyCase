@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Award, Gamepad2, Medal } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { SOURCE_LABEL } from '../lib/format';
 import type { Game, Objetivo } from '../lib/types';
@@ -20,7 +21,7 @@ const CORTES = [
   { clave: 'todos', etiqueta: 'Todo lo que falta', max: 99 },
 ] as const;
 
-const MEDALLA: Record<string, string> = { bronze: '🥉', silver: '🥈', gold: '🥇', platinum: '🏆' };
+const COLOR_TIER: Record<string, string> = { bronze: '#c47c3e', silver: '#9aa6b2', gold: '#d4a017', platinum: '#7fa7c9' };
 
 /**
  * El cazador de platinos: qué juegos tienes a punto de completar y qué trofeo
@@ -54,7 +55,7 @@ export function CazaSheet({ games, onOpen, onClose, notify }: Props) {
   const porJuego = useMemo(() => new Map(games.map((g) => [g.id, g])), [games]);
 
   return (
-    <Sheet title="🏆 Cazador de platinos" onClose={onClose}>
+    <Sheet title="Cazador de platinos" onClose={onClose}>
       <div className="sheet__body">
         <p className="muted" style={{ marginBottom: 12 }}>
           Lo que te falta para completar cada juego, lo más cerca primero. Dentro de cada uno, los trofeos que más
@@ -79,7 +80,9 @@ export function CazaSheet({ games, onOpen, onClose, notify }: Props) {
 
         {objetivos !== null && objetivos.length === 0 && (
           <div className="empty">
-            <div className="empty__mark">🏅</div>
+            <div className="empty__mark">
+              <Award aria-hidden />
+            </div>
             <h2>Nada a tiro</h2>
             <p>
               {corte === 'todos'
@@ -104,7 +107,9 @@ export function CazaSheet({ games, onOpen, onClose, notify }: Props) {
                       loading="lazy"
                     />
                   ) : (
-                    <span className="caza__cara caza__cara--vacia">🎮</span>
+                    <span className="caza__cara caza__cara--vacia">
+                      <Gamepad2 aria-hidden />
+                    </span>
                   )}
                   <div className="caza__quien">
                     <button
@@ -134,16 +139,20 @@ export function CazaSheet({ games, onOpen, onClose, notify }: Props) {
                       {trofeo.iconLocked ?? trofeo.icon ? (
                         <img src={(trofeo.iconLocked ?? trofeo.icon) as string} alt="" loading="lazy" />
                       ) : (
-                        <span className="caza__sinicono">🏅</span>
+                        <span className="caza__sinicono">
+                          <Award aria-hidden />
+                        </span>
                       )}
                       <span className="caza__texto">
                         <b>{trofeo.name}</b>
                         <span>{trofeo.description || (trofeo.hidden ? 'Oculto' : SOURCE_LABEL[trofeo.source])}</span>
                       </span>
                       <span className="caza__rareza">
-                        {trofeo.tier && <span title={trofeo.tier}>{MEDALLA[trofeo.tier]}</span>}
+                        {trofeo.tier && (
+                          <Medal aria-hidden style={{ width: 14, height: 14, color: COLOR_TIER[trofeo.tier] }} />
+                        )}
                         {/* Cuánta gente lo tiene: cuanto más alto, más fácil. */}
-                        {trofeo.rarity !== null && <span>{trofeo.rarity.toFixed(1)}%</span>}
+                        {trofeo.rarity !== null && <span>{trofeo.rarity.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %</span>}
                       </span>
                     </li>
                   ))}

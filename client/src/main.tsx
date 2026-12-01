@@ -1,6 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+// Las tipografías van dentro de la app en vez de pedirlas a Google: así se
+// ven igual sin cobertura (la app funciona sin conexión) y no hay un parpadeo
+// de letra al cargar. De la redondeada sólo hacen falta los titulares, y sólo
+// el alfabeto latino: sus miles de glifos japoneses no se usan.
+import '@fontsource-variable/inter';
+import '@fontsource/m-plus-rounded-1c/latin-700.css';
+import '@fontsource/m-plus-rounded-1c/latin-800.css';
 import './styles/theme.css';
 import './styles/app.css';
 

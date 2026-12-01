@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Archive, Check, Download, ImageIcon, KeyRound, LogOut, Target, Upload, Zap } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import type { SettingsView } from '../lib/types';
 import { Sheet } from './Sheet';
@@ -7,72 +8,101 @@ import type { Notify } from './Toasts';
 interface Field {
   key: string;
   label: string;
-  help: string;
-  provider?: string;
+  /** Una línea debajo del campo: dónde se saca o qué hace. */
+  help?: string;
   password?: boolean;
   /** Pasos numerados, para lo que no cabe en una línea de ayuda. */
   pasos?: string[];
 }
 
-const FIELDS: Field[] = [
+/**
+ * Las claves agrupadas por el servicio al que pertenecen. Antes eran siete
+ * campos sueltos, cada uno con su párrafo y su botón de probar, y no se veía
+ * de un vistazo qué estaba conectado y qué no.
+ */
+interface Servicio {
+  /** El nombre con el que lo prueba el servidor y lo informa en `providers`. */
+  id: 'steamgriddb' | 'steam' | 'playstation' | 'retroachievements' | 'igdb';
+  nombre: string;
+  descripcion: string;
+  obligatorio?: boolean;
+  campos: Field[];
+}
+
+const SERVICIOS: Servicio[] = [
   {
-    key: 'steamgriddbApiKey',
-    label: 'Clave de SteamGridDB',
-    help: 'Imprescindible: es la que busca los juegos y trae las carátulas. Gratis en steamgriddb.com → Preferences → API.',
-    provider: 'steamgriddb',
-    password: true,
-  },
-  {
-    key: 'steamApiKey',
-    label: 'Clave de la Steam Web API',
-    help: 'Opcional. Trae los logros oficiales de los juegos de Steam. La sacas en steamcommunity.com/dev/apikey.',
-    provider: 'steam',
-    password: true,
-  },
-  {
-    key: 'steamId',
-    label: 'Tu SteamID64',
-    help: 'Opcional. Los 17 dígitos de tu perfil (steamid.io). Con esto TrophyCase marca solo los logros que ya tienes. El perfil debe tener «Detalles del juego» en público.',
-  },
-  {
-    key: 'retroAchievementsUsername',
-    label: 'Usuario de RetroAchievements',
-    help: 'Opcional. Tu nombre de usuario tal cual aparece en la web.',
-  },
-  {
-    key: 'retroAchievementsApiKey',
-    label: 'Web API Key de RetroAchievements',
-    help: 'Opcional. Está en retroachievements.org → Settings → Keys. Es la que da los logros de consolas retro.',
-    provider: 'retroachievements',
-    password: true,
-  },
-  {
-    key: 'playstationNpsso',
-    label: 'NPSSO de PlayStation',
-    help:
-      'Opcional. Trae tus trofeos de PS3, PS4, PS5 y Vita con su progreso real. Sony no tiene una API pública, ' +
-      'así que en vez de una clave hay que pegar el identificador de tu sesión. Caduca cada dos meses más o menos: ' +
-      'cuando deje de funcionar, repite estos pasos y pégalo otra vez.',
-    pasos: [
-      'Entra en playstation.com y inicia sesión con tu cuenta.',
-      'En la misma pestaña, abre https://ca.account.sony.com/api/v1/ssocookie',
-      'Verás algo como {"npsso":"abc123..."}. Copia lo de dentro de las comillas y pégalo aquí.',
+    id: 'steamgriddb',
+    nombre: 'SteamGridDB',
+    descripcion: 'Busca los juegos y trae sus carátulas, banners y logos.',
+    obligatorio: true,
+    campos: [
+      {
+        key: 'steamgriddbApiKey',
+        label: 'Clave de API',
+        help: 'Gratis en steamgriddb.com → Preferences → API.',
+        password: true,
+      },
     ],
-    provider: 'playstation',
-    password: true,
   },
   {
-    key: 'igdbClientId',
-    label: 'Client ID de IGDB (Twitch)',
-    help: 'Opcional pero recomendable: es lo que sabe en qué consolas salió cada juego. Regístrate en dev.twitch.tv/console/apps.',
-    password: true,
+    id: 'steam',
+    nombre: 'Steam',
+    descripcion: 'Los logros oficiales de tus juegos de PC, y cuáles tienes ya.',
+    campos: [
+      {
+        key: 'steamApiKey',
+        label: 'Clave de la Steam Web API',
+        help: 'En steamcommunity.com/dev/apikey.',
+        password: true,
+      },
+      {
+        key: 'steamId',
+        label: 'Tu SteamID64',
+        help: 'Los 17 dígitos de tu perfil (steamid.io). El perfil debe tener «Detalles del juego» en público.',
+      },
+    ],
   },
   {
-    key: 'igdbClientSecret',
-    label: 'Client Secret de IGDB (Twitch)',
-    help: 'La otra mitad de las credenciales de IGDB.',
-    provider: 'igdb',
-    password: true,
+    id: 'playstation',
+    nombre: 'PlayStation',
+    descripcion:
+      'Tus trofeos de PS3, PS4, PS5 y Vita. Sony no tiene API pública: en vez de una clave se pega el identificador ' +
+      'de tu sesión, que caduca cada dos meses más o menos.',
+    campos: [
+      {
+        key: 'playstationNpsso',
+        label: 'NPSSO',
+        pasos: [
+          'Entra en playstation.com con tu cuenta.',
+          'En la misma pestaña, abre https://ca.account.sony.com/api/v1/ssocookie',
+          'Copia lo que sale entre comillas después de "npsso" y pégalo aquí.',
+        ],
+        password: true,
+      },
+    ],
+  },
+  {
+    id: 'retroachievements',
+    nombre: 'RetroAchievements',
+    descripcion: 'Logros para las consolas de antes: de la NES a la PS2.',
+    campos: [
+      { key: 'retroAchievementsUsername', label: 'Usuario', help: 'Tal cual aparece en la web.' },
+      {
+        key: 'retroAchievementsApiKey',
+        label: 'Web API Key',
+        help: 'En retroachievements.org → Settings → Keys.',
+        password: true,
+      },
+    ],
+  },
+  {
+    id: 'igdb',
+    nombre: 'IGDB (Twitch)',
+    descripcion: 'Sabe en qué consolas salió cada juego, que es lo que rellena el menú al añadirlo.',
+    campos: [
+      { key: 'igdbClientId', label: 'Client ID', help: 'Regístrate en dev.twitch.tv/console/apps.', password: true },
+      { key: 'igdbClientSecret', label: 'Client Secret', password: true },
+    ],
   },
 ];
 
@@ -161,216 +191,254 @@ export function SettingsSheet({
   return (
     <Sheet title="Ajustes" onClose={onClose} narrow>
       <div className="sheet__body">
-        <p className="muted" style={{ marginBottom: 16 }}>
-          Las claves se guardan en <code>data/settings.json</code>, en tu propio ordenador. No salen de ahí salvo para
-          hablar con cada servicio.
-        </p>
-
         {view === null && <span className="spinner" />}
 
-        {view &&
-          FIELDS.map((field) => {
-            const stored = String(view.credentials[field.key] ?? '');
-            const fromEnv = Boolean(view.credentials[`${field.key}FromEnv`]);
-            const result = field.provider ? testResults[field.provider] : undefined;
-            const active = field.provider
-              ? view.providers[field.provider as keyof typeof view.providers]
-              : Boolean(stored);
-            return (
-              <div className="setting" key={field.key}>
-                <span className="setting__label">
-                  <span className={`status-dot${active ? ' status-dot--on' : ''}`} />
-                  {field.label}
-                </span>
-                <p className="setting__help">
-                  {field.help}
-                  {fromEnv && ' · Ahora mismo se está usando el valor del fichero .env.'}
+        {view && (
+          <>
+            <h2 className="ajustes__seccion">Servicios</h2>
+            <p className="muted" style={{ marginBottom: 14 }}>
+              Las claves se guardan en tu propia base de datos y sólo se usan para hablar con cada servicio. Nunca se
+              enseñan enteras.
+            </p>
+
+            <div className="servicios">
+              {SERVICIOS.map((servicio) => {
+                const conectado = view.providers[servicio.id];
+                const resultado = testResults[servicio.id];
+                return (
+                  <section className="card servicio" key={servicio.id}>
+                    <div className="servicio__cabeza">
+                      <span className="servicio__nombre">{servicio.nombre}</span>
+                      {servicio.obligatorio && <span className="pill">Imprescindible</span>}
+                      <span className={`pill servicio__estado${conectado ? ' pill--ok' : ''}`}>
+                        <span className={`status-dot${conectado ? ' status-dot--on' : ''}`} />
+                        {conectado ? 'Configurado' : 'Sin configurar'}
+                      </span>
+                    </div>
+                    <p className="servicio__ayuda">{servicio.descripcion}</p>
+
+                    {servicio.campos.map((field) => {
+                      const stored = String(view.credentials[field.key] ?? '');
+                      const fromEnv = Boolean(view.credentials[`${field.key}FromEnv`]);
+                      return (
+                        <label className="setting" key={field.key}>
+                          <span className="setting__label">{field.label}</span>
+                          {field.pasos && (
+                            <ol className="setting__pasos">
+                              {field.pasos.map((paso) => (
+                                <li key={paso}>{paso}</li>
+                              ))}
+                            </ol>
+                          )}
+                          <input
+                            type={field.password ? 'password' : 'text'}
+                            value={values[field.key] ?? ''}
+                            placeholder={stored || 'Sin configurar'}
+                            autoComplete="off"
+                            spellCheck={false}
+                            onChange={(event) =>
+                              setValues((current) => ({ ...current, [field.key]: event.target.value }))
+                            }
+                          />
+                          {(field.help || fromEnv) && (
+                            <span className="setting__help">
+                              {field.help}
+                              {fromEnv && ' Ahora mismo se usa el valor del fichero .env.'}
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+
+                    <div className="servicio__prueba">
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        disabled={testing !== null || !conectado}
+                        title={conectado ? '' : 'Guarda primero la clave'}
+                        onClick={() => void test(servicio.id)}
+                      >
+                        {testing === servicio.id ? <span className="spinner" /> : <Zap aria-hidden />} Probar conexión
+                      </button>
+                      {resultado && (
+                        <span
+                          className="servicio__resultado"
+                          style={{ color: resultado.ok ? 'var(--good)' : 'var(--bad)' }}
+                        >
+                          {resultado.message}
+                        </span>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+
+            <h2 className="ajustes__seccion">Tu estantería</h2>
+
+            <div className="servicios">
+              <section className="card">
+                <h3 className="card__title">
+                  <Target aria-hidden /> Objetivo del año
+                </h3>
+                <p className="setting__help" style={{ marginBottom: 12 }}>
+                  Cuántos juegos quieres pasarte este año. Sale como una barra arriba de la estantería. Vacío o 0, sin
+                  objetivo.
                 </p>
-                {field.pasos && (
-                  <ol className="setting__pasos">
-                    {field.pasos.map((paso) => (
-                      <li key={paso}>{paso}</li>
-                    ))}
-                  </ol>
-                )}
-                <input
-                  type={field.password ? 'password' : 'text'}
-                  value={values[field.key] ?? ''}
-                  placeholder={stored || 'sin configurar'}
-                  autoComplete="off"
-                  onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}
-                />
-                {field.provider && (
-                  <div className="row" style={{ marginTop: 7 }}>
+                <div className="row">
+                  <input
+                    type="number"
+                    min={0}
+                    max={999}
+                    inputMode="numeric"
+                    value={objetivo}
+                    placeholder="—"
+                    aria-label="Juegos al año"
+                    style={{ maxWidth: 110 }}
+                    onChange={(event) => setObjetivo(event.target.value)}
+                  />
+                  <span className="muted">juegos al año</span>
+                </div>
+              </section>
+
+              <section className="card">
+                <h3 className="card__title">
+                  <ImageIcon aria-hidden /> Miniaturas de las carátulas
+                </h3>
+                <p className="setting__help" style={{ marginBottom: 12 }}>
+                  La estantería usa versiones pequeñas de las carátulas para ir más rápida. Los juegos que añadiste antes
+                  de que existieran siguen usando la grande: esto les busca la suya.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={miniaturas === 'trabajando'}
+                  onClick={() => {
+                    setMiniaturas('trabajando');
+                    api
+                      .fillThumbs()
+                      .then((r) => {
+                        setMiniaturas(null);
+                        for (const aviso of r.avisos) notify(aviso, 'bad');
+                        notify(
+                          r.hechas === 0 && r.quedan === 0
+                            ? 'Todas las carátulas tenían ya su miniatura.'
+                            : `${r.hechas} miniaturas traídas${r.quedan > 0 ? `, quedan ${r.quedan}: dale otra vez.` : '.'}`,
+                          'good',
+                        );
+                      })
+                      .catch((err: ApiError) => {
+                        setMiniaturas(null);
+                        notify(err.message, 'bad');
+                      });
+                  }}
+                >
+                  {miniaturas === 'trabajando' ? <span className="spinner" /> : <Download aria-hidden />} Traer las que
+                  falten
+                </button>
+              </section>
+            </div>
+
+            <h2 className="ajustes__seccion">Cuenta</h2>
+
+            <div className="servicios">
+              <section className="card">
+                <h3 className="card__title">
+                  <KeyRound aria-hidden /> Contraseña
+                </h3>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    api
+                      .changePassword(currentPassword, nextPassword)
+                      .then(() => {
+                        setCurrentPassword('');
+                        setNextPassword('');
+                        notify('Contraseña cambiada.', 'good');
+                      })
+                      .catch((err: ApiError) => notify(err.message, 'bad'));
+                  }}
+                >
+                  <label className="setting">
+                    <span className="setting__label">Actual</span>
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                    />
+                  </label>
+                  <label className="setting">
+                    <span className="setting__label">Nueva</span>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="Al menos 8 caracteres"
+                      value={nextPassword}
+                      onChange={(event) => setNextPassword(event.target.value)}
+                    />
+                  </label>
+                  <div className="row row--wrap">
+                    <button
+                      type="submit"
+                      className="btn btn--sm"
+                      disabled={!currentPassword || nextPassword.length < 8}
+                    >
+                      Cambiar contraseña
+                    </button>
+                    <div className="spacer" />
                     <button
                       type="button"
                       className="btn btn--ghost btn--sm"
-                      disabled={testing !== null}
-                      onClick={() => void test(field.provider!)}
+                      onClick={() => {
+                        api.logout().finally(onLoggedOut);
+                      }}
                     >
-                      {testing === field.provider ? <span className="spinner" /> : '⚡'} Probar conexión
+                      <LogOut aria-hidden /> Cerrar sesión
                     </button>
-                    {result && (
-                      <span className="muted" style={{ color: result.ok ? 'var(--good)' : 'var(--bad)' }}>
-                        {result.message}
-                      </span>
-                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                </form>
+              </section>
 
-        {view && (
-          <div className="card" style={{ marginTop: 18 }}>
-            <div className="card__title">Objetivo del año</div>
-            <p className="setting__help" style={{ marginBottom: 10 }}>
-              Cuántos juegos quieres pasarte este año. Sale como una barra arriba de la estantería, con una marca de
-              por dónde tocaría ir a estas alturas. Déjalo en blanco o en 0 para no tener objetivo.
-            </p>
-            <div className="row">
-              <div className="field" style={{ maxWidth: 140 }}>
-                <span>🎯</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={999}
-                  value={objetivo}
-                  placeholder="sin objetivo"
-                  onChange={(event) => setObjetivo(event.target.value)}
-                />
-              </div>
-              <span className="muted">juegos al año</span>
+              <section className="card">
+                <h3 className="card__title">
+                  <Archive aria-hidden /> Copia de seguridad
+                </h3>
+                <p className="setting__help" style={{ marginBottom: 12 }}>
+                  Toda la biblioteca en un fichero. Importar uno sustituye lo que hay.
+                </p>
+                <div className="row row--wrap">
+                  <a className="btn btn--sm" href={api.exportUrl} download>
+                    <Download aria-hidden /> Exportar
+                  </a>
+                  <button type="button" className="btn btn--sm" onClick={() => fileInput.current?.click()}>
+                    <Upload aria-hidden /> Importar
+                  </button>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="application/json"
+                    hidden
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      if (file) void importBackup(file);
+                    }}
+                  />
+                </div>
+              </section>
             </div>
-          </div>
+          </>
         )}
-
-        <div className="card" style={{ marginTop: 18 }}>
-          <div className="card__title">Miniaturas de las carátulas</div>
-          <p className="setting__help" style={{ marginBottom: 10 }}>
-            La estantería pinta las carátulas pequeñas, así que se guarda también una miniatura de cada una: en el
-            móvil se nota mucho al desplazar. Los juegos que añadiste antes siguen usando la carátula grande; esto
-            les busca la suya. Se puede repetir si quedan.
-          </p>
-          <div className="row">
-            <button
-              type="button"
-              className="btn btn--sm"
-              disabled={miniaturas === 'trabajando'}
-              onClick={() => {
-                setMiniaturas('trabajando');
-                api
-                  .fillThumbs()
-                  .then((r) => {
-                    setMiniaturas(null);
-                    for (const aviso of r.avisos) notify(aviso, 'bad');
-                    notify(
-                      r.hechas === 0 && r.quedan === 0
-                        ? 'Todas las carátulas tenían ya su miniatura.'
-                        : `${r.hechas} miniaturas traídas${r.quedan > 0 ? `, quedan ${r.quedan}: dale otra vez.` : '.'}`,
-                      'good',
-                    );
-                  })
-                  .catch((err: ApiError) => {
-                    setMiniaturas(null);
-                    notify(err.message, 'bad');
-                  });
-              }}
-            >
-              {miniaturas === 'trabajando' ? <span className="spinner" /> : '🖼️'} Traer las que falten
-            </button>
-          </div>
-        </div>
-
-        <div className="card" style={{ marginTop: 18 }}>
-          <div className="card__title">Tu cuenta</div>
-          <p className="muted" style={{ marginBottom: 10 }}>
-            La contraseña con la que entras desde el PC y el móvil.
-          </p>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              api
-                .changePassword(currentPassword, nextPassword)
-                .then(() => {
-                  setCurrentPassword('');
-                  setNextPassword('');
-                  notify('Contraseña cambiada.', 'good');
-                })
-                .catch((err: ApiError) => notify(err.message, 'bad'));
-            }}
-          >
-            <div className="setting" style={{ marginBottom: 10 }}>
-              <input
-                type="password"
-                autoComplete="current-password"
-                placeholder="Contraseña actual"
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-              />
-            </div>
-            <div className="setting" style={{ marginBottom: 10 }}>
-              <input
-                type="password"
-                autoComplete="new-password"
-                placeholder="Contraseña nueva (mínimo 8)"
-                value={nextPassword}
-                onChange={(event) => setNextPassword(event.target.value)}
-              />
-            </div>
-            <div className="row row--wrap">
-              <button type="submit" className="btn btn--sm" disabled={!currentPassword || nextPassword.length < 8}>
-                Cambiar contraseña
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={() => {
-                  api.logout().finally(onLoggedOut);
-                }}
-              >
-                Cerrar sesión
-              </button>
-            </div>
-          </form>
-        </div>
-
-        <div className="card" style={{ marginTop: 18 }}>
-          <div className="card__title">Copia de seguridad</div>
-          <div className="row row--wrap">
-            <a className="btn btn--sm" href={api.exportUrl} download>
-              ⬇ Exportar biblioteca
-            </a>
-            <button type="button" className="btn btn--sm" onClick={() => fileInput.current?.click()}>
-              ⬆ Importar biblioteca
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/json"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (file) void importBackup(file);
-              }}
-            />
-          </div>
-        </div>
       </div>
 
-      <footer className="sheet__head" style={{ borderTop: '1px solid var(--chrome-border)', borderBottom: 'none' }}>
+      <footer className="sheet__foot">
         <div className="spacer" />
         <button type="button" className="btn" onClick={onClose}>
           Cerrar
         </button>
-        <button
-          type="button"
-          className="btn btn--primary"
-          onClick={() => void save()}
-          disabled={saving || !hayCambios}
-        >
-          {saving ? <span className="spinner" /> : '💾'} Guardar
+        <button type="button" className="btn btn--primary" onClick={() => void save()} disabled={saving || !hayCambios}>
+          {saving ? <span className="spinner" /> : <Check aria-hidden />} Guardar
         </button>
       </footer>
     </Sheet>

@@ -1,4 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  Bookmark,
+  Check,
+  Gamepad2,
+  ImageIcon,
+  Info,
+  PenLine,
+  Pencil,
+  Play,
+  Plus,
+  Repeat2,
+  RotateCcw,
+  Star,
+  Trash2,
+  Trophy,
+  X,
+} from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { formatDate } from '../lib/format';
 import type { ArtImage, ArtType, GameDetail, Platform, ProviderStatus } from '../lib/types';
@@ -15,13 +32,28 @@ interface Props {
   families: string[];
   providers: ProviderStatus;
   onChange: (game: GameDetail) => void;
+  /**
+   * Para guardar lo que quedaba pendiente al cerrar la ficha: actualiza la
+   * biblioteca sin volver a abrirla, que es lo que haría `onChange`.
+   */
+  onSavedInBackground?: (game: GameDetail) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
   notify: Notify;
 }
 
 /** La ficha completa: portada grande, tu nota, tu opinión y los trofeos. */
-export function GameSheet({ game, platforms, families, providers, onChange, onDelete, onClose, notify }: Props) {
+export function GameSheet({
+  game,
+  platforms,
+  families,
+  providers,
+  onChange,
+  onSavedInBackground,
+  onDelete,
+  onClose,
+  notify,
+}: Props) {
   const [review, setReview] = useState(game.review);
   const [savingReview, setSavingReview] = useState(false);
   const [editingPlatform, setEditingPlatform] = useState(false);
@@ -40,12 +72,21 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
   const banner = game.art.hero;
   const backdrop = banner ?? game.art.grid;
 
-  // La opinión se guarda sola un segundo después de dejar de escribir.
+  /**
+   * Si cierras la ficha antes de que salte el guardado, lo último que
+   * escribiste se perdía: el temporizador moría con la ficha. Ahora se guarda
+   * en ese momento, sin esperar.
+   */
+  const pendiente = useRef<string | null>(null);
+
+  // La opinión se guarda sola un momento después de dejar de escribir.
   useEffect(() => {
     if (review === game.review) return;
     setSavingReview(true);
+    pendiente.current = review;
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
+      pendiente.current = null;
       api
         .updateGame(game.id, { review })
         .then(onChange)
@@ -57,8 +98,48 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [review]);
 
+  const guardarAlSalir = useRef(onSavedInBackground);
+  guardarAlSalir.current = onSavedInBackground;
+  useEffect(
+    () => () => {
+      if (pendiente.current === null) return;
+      const texto = pendiente.current;
+      pendiente.current = null;
+      api
+        .updateGame(game.id, { review: texto })
+        .then((g) => guardarAlSalir.current?.(g))
+        .catch((err: ApiError) => notify(err.message, 'bad'));
+    },
+    // Sólo al desmontar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  // La caja de la reseña crece con el texto: un texto recortado a media frase
+  // con su asa de redimensionar parecía un formulario, no algo que escribiste.
+  const cajaResena = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const caja = cajaResena.current;
+    if (!caja) return;
+    caja.style.height = 'auto';
+    caja.style.height = `${caja.scrollHeight + 2}px`;
+  }, [review]);
+
   const patch = (body: Record<string, unknown>) =>
     api.updateGame(game.id, body).then(onChange).catch((err: ApiError) => notify(err.message, 'bad'));
+
+  const estadoPill =
+    game.status === 'playing' ? (
+      <span className="pill">
+        <Gamepad2 aria-hidden /> Jugando
+      </span>
+    ) : game.status === 'pending' ? (
+      <span className="pill">
+        <Bookmark aria-hidden /> Pendiente
+      </span>
+    ) : (
+      <span className="pill">{game.year ?? 'Año desconocido'}</span>
+    );
 
   return (
     <Sheet title={game.title} onClose={onClose} bare>
@@ -67,64 +148,75 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
         <div className="hero__veil" />
         <div className="hero__content">
           {game.art.grid && <img className="hero__poster" src={game.art.grid} alt="" />}
-          <div>
+          <div className="hero__texto">
             {game.art.logo ? (
               <img className="hero__logo" src={game.art.logo} alt={game.title} />
             ) : (
               <h1 className="hero__title">{game.title}</h1>
             )}
-            <div className="row" style={{ marginTop: 10 }}>
-              {game.status === 'playing' && <span className="pill pill--playing">🎮 Jugando</span>}
-              {game.status === 'pending' && <span className="pill pill--pending">📌 Pendiente</span>}
-              {game.status === 'beaten' && <span className="pill pill--accent">{game.year}</span>}
+            <div className="hero__meta">
+              {estadoPill}
               {game.replayingOn && (
-                <span className="pill pill--playing">
-                  🔁 Rejugando en {game.versions.find((v) => v.platform === game.replayingOn)?.platformName}
+                <span className="pill">
+                  <Repeat2 aria-hidden /> Rejugando
                 </span>
               )}
               {game.status === 'beaten' && game.replays.length > 0 && (
-                <span className="pill pill--repeat">{game.replays.length + 1} veces</span>
+                <span className="pill">{game.replays.length + 1} veces</span>
               )}
+              {/* Las plataformas en neutro, con su color sólo en el punto:
+                  antes cada una era una pastilla de su color y la cabecera
+                  parecía un arcoíris. */}
               {game.versions.map((v) => (
-                <span
-                  key={v.platform}
-                  className="pill"
-                  style={{ background: colorDe(v.platform) ?? undefined }}
-                >
+                <span key={v.platform} className="pill">
+                  <span className="chip__dot" style={{ background: colorDe(v.platform) ?? '#888' }} />
                   {v.platformName}
                 </span>
               ))}
-              {game.favorite && <span className="pill pill--gold">★ Favorito</span>}
             </div>
           </div>
-          <div className="hero__facts">
-            <button type="button" className="btn btn--icon hero__close" onClick={onClose} aria-label="Cerrar">
-              ✕
-            </button>
-          </div>
+        </div>
+        <div className="hero__facts">
+          <button
+            type="button"
+            className="btn btn--icon hero__fav"
+            aria-pressed={game.favorite}
+            aria-label={game.favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
+            title={game.favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
+            onClick={() => void patch({ favorite: !game.favorite })}
+          >
+            <Star />
+          </button>
+          <button type="button" className="btn btn--icon hero__close" onClick={onClose} aria-label="Cerrar">
+            <X />
+          </button>
         </div>
       </div>
 
       <div className="detail">
         {/* --- columna izquierda: tu ficha --- */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="detail__col">
           {game.status === 'pending' && (
             <div className="card card--destacada">
-              <div className="card__title">Lo tienes pendiente</div>
-              <p className="muted" style={{ marginBottom: 12 }}>
-                Cuando lo empieces, dale aquí y pasa a «Ahora jugando».
+              <div className="card__title">
+                <Bookmark aria-hidden /> Lo tienes pendiente
+              </div>
+              <p className="muted" style={{ marginBottom: 14 }}>
+                Cuando lo empieces, pasa a «Ahora jugando».
               </p>
               <button type="button" className="btn btn--primary" onClick={() => void patch({ status: 'playing' })}>
-                🎮 Empezar a jugarlo
+                <Play aria-hidden /> Empezar a jugarlo
               </button>
             </div>
           )}
 
           {game.status === 'playing' && (
             <div className="card card--destacada">
-              <div className="card__title">Lo estás jugando</div>
-              <p className="muted" style={{ marginBottom: 12 }}>
-                Cuando lo termines, dale aquí: se archiva en su año y podrás ponerle nota y reseña.
+              <div className="card__title">
+                <Gamepad2 aria-hidden /> Lo estás jugando
+              </div>
+              <p className="muted" style={{ marginBottom: 14 }}>
+                Cuando lo termines se archiva en su año y le podrás poner nota.
               </p>
               <button
                 type="button"
@@ -138,54 +230,80 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
                   });
                 }}
               >
-                🏆 Ya me lo he pasado
+                <Trophy aria-hidden /> Ya me lo he pasado
               </button>
             </div>
           )}
 
-          <div className="card">
-            <div className="card__title">Tu nota</div>
+          <section className="card">
+            <h3 className="card__title">
+              <Star aria-hidden /> Tu nota
+            </h3>
             <StarInput value={game.rating} onChange={(value) => void patch({ rating: value })} />
-          </div>
+          </section>
 
-          <div className="card">
-            <div className="card__title">
-              Tu opinión {savingReview && <span className="spinner" style={{ verticalAlign: 'middle' }} />}
-            </div>
+          <section className="card">
+            <h3 className="card__title">
+              <PenLine aria-hidden /> Tu opinión
+            </h3>
             <textarea
+              ref={cajaResena}
               className="review"
               value={review}
               onChange={(event) => setReview(event.target.value)}
-              placeholder="Opcional. Escribe lo que quieras: se guarda solo."
+              placeholder="Qué te pareció, lo que más te gustó, lo que menos…"
+              aria-label="Tu opinión"
             />
-          </div>
+            <div className="review__estado" aria-live="polite">
+              {savingReview ? (
+                <>
+                  <span className="spinner" style={{ width: 11, height: 11 }} /> Guardando…
+                </>
+              ) : review ? (
+                <>
+                  <Check aria-hidden style={{ width: 13, height: 13 }} /> Guardado
+                </>
+              ) : (
+                'Opcional. Se guarda solo.'
+              )}
+            </div>
+          </section>
 
-          <div className="card">
-            <div className="card__title">Datos</div>
+          {game.status === 'beaten' && (
+            <VecesPasado
+              game={game}
+              platforms={platforms}
+              families={families}
+              onChange={onChange}
+              notify={notify}
+            />
+          )}
+
+          <section className="card">
+            <h3 className="card__title">
+              <Info aria-hidden /> Datos
+            </h3>
             <div className="meta-grid">
               <div className="meta">
-                <div className="meta__label">Consola</div>
-                <button
-                  type="button"
-                  className="meta__value"
-                  style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left' }}
-                  onClick={() => setEditingPlatform((v) => !v)}
-                >
-                  {game.platformName} ✎
-                </button>
+                <div className="meta__label">Plataforma principal</div>
+                <div className="meta__value">
+                  <button type="button" onClick={() => setEditingPlatform((v) => !v)}>
+                    <span className="chip__dot" style={{ background: colorDe(game.platform) ?? '#888' }} />
+                    {game.platformName}
+                    <Pencil aria-hidden />
+                  </button>
+                </div>
               </div>
               <div className="meta">
                 <div className="meta__label">Añadido</div>
-                <div className="meta__value" style={{ fontSize: 13 }}>
-                  {formatDate(game.createdAt)}
-                </div>
+                <div className="meta__value">{formatDate(game.createdAt)}</div>
               </div>
             </div>
 
             {editingPlatform && (
-              <div style={{ marginTop: 12 }}>
-                <p className="muted" style={{ marginBottom: 10 }}>
-                  Cambia la plataforma principal: se lleva consigo sus trofeos y las veces que te lo pasaste en ella.
+              <div style={{ marginTop: 16 }}>
+                <p className="muted" style={{ marginBottom: 12 }}>
+                  Se lleva consigo sus trofeos y las veces que te lo pasaste en ella.
                 </p>
                 <SelectorConsola
                   platforms={platforms}
@@ -199,34 +317,29 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
                 />
               </div>
             )}
-          </div>
+          </section>
 
-          {game.status === 'beaten' && (
-            <VecesPasado
-              game={game}
-              platforms={platforms}
-              families={families}
-              onChange={onChange}
-              notify={notify}
-            />
-          )}
-
-          <div className="card">
-            <div className="card__title">Imágenes</div>
-            <div className="row row--wrap">
-              <button type="button" className="chip" aria-pressed={game.favorite} onClick={() => void patch({ favorite: !game.favorite })}>
-                ★ {game.favorite ? 'Quitar de favoritos' : 'Marcar favorito'}
-              </button>
-              {game.sources.steamgriddbId ? (
-                (['grid', 'hero', 'logo'] as ArtType[]).map((type) => (
-                  <button key={type} type="button" className="btn btn--sm" onClick={() => setChangingArt(type)}>
-                    Cambiar {type === 'grid' ? 'carátula' : type === 'hero' ? 'banner' : 'logo'}
+          <section className="card">
+            <h3 className="card__title">
+              <ImageIcon aria-hidden /> Imágenes
+            </h3>
+            {game.sources.steamgriddbId ? (
+              <div className="row row--wrap">
+                {(['grid', 'hero', 'logo'] as ArtType[]).map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    className="chip"
+                    aria-pressed={changingArt === type}
+                    onClick={() => setChangingArt(changingArt === type ? null : type)}
+                  >
+                    {type === 'grid' ? 'Carátula' : type === 'hero' ? 'Banner' : 'Logo'}
                   </button>
-                ))
-              ) : (
-                <span className="muted">Este juego no está enlazado a SteamGridDB.</span>
-              )}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">Este juego no está enlazado a SteamGridDB, así que no hay otras imágenes que elegir.</p>
+            )}
             {changingArt && game.sources.steamgriddbId && (
               <ArtPicker
                 sgdbId={game.sources.steamgriddbId}
@@ -243,18 +356,19 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
                 notify={notify}
               />
             )}
-          </div>
+          </section>
 
-          <div className="row row--end">
+          <div className="acciones-ficha">
             {game.status === 'beaten' && (
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
                 onClick={() => void patch({ status: 'playing' })}
               >
-                Volver a «jugando»
+                <RotateCcw aria-hidden /> Volver a «jugando»
               </button>
             )}
+            <div className="spacer" />
             <button
               type="button"
               className="btn btn--danger btn--sm"
@@ -266,28 +380,27 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
                   .catch((err: ApiError) => notify(err.message, 'bad'));
               }}
             >
-              Quitar de la estantería
+              <Trash2 aria-hidden /> Quitar de la estantería
             </button>
           </div>
         </div>
 
         {/* --- columna derecha: trofeos, una pestaña por plataforma --- */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="detail__col">
           {(game.versions.length > 1 || anadiendoVersion) && (
-            <div className="versiones">
+            <div className="versiones" role="tablist" aria-label="Plataformas">
               <div className="chips">
                 {game.versions.map((v) => (
                   <button
                     key={v.platform}
                     type="button"
+                    role="tab"
                     className="chip"
+                    aria-selected={v.platform === version.platform}
                     aria-pressed={v.platform === version.platform}
                     onClick={() => setVersionActiva(v.platform)}
                   >
-                    <span
-                      className="chip__dot"
-                      style={{ background: colorDe(v.platform) ?? '#888' }}
-                    />
+                    <span className="chip__dot" style={{ background: colorDe(v.platform) ?? '#888' }} />
                     {v.platformName}
                     {v.trophyStats.total > 0 && (
                       <span className="chip__contador">
@@ -301,10 +414,10 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
           )}
 
           {anadiendoVersion && (
-            <div className="card" style={{ background: 'var(--panel-sunken)' }}>
-              <div className="card__title">¿En qué otra plataforma te lo has jugado?</div>
-              <p className="muted" style={{ marginBottom: 10 }}>
-                Tendrá sus propios logros, con su propio progreso, sin tocar los que ya tienes.
+            <section className="card">
+              <h3 className="card__title">¿En qué otra plataforma te lo has jugado?</h3>
+              <p className="muted" style={{ marginBottom: 14 }}>
+                Tendrá sus propios logros y su propio progreso, sin tocar los que ya tienes.
               </p>
               <SelectorConsola
                 platforms={platforms}
@@ -327,20 +440,20 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
-                style={{ marginTop: 10 }}
+                style={{ marginTop: 12 }}
                 onClick={() => setAnadiendoVersion(false)}
               >
                 Cancelar
               </button>
-            </div>
+            </section>
           )}
 
           <TrophyPanel game={game} version={version} providers={providers} onChange={onChange} notify={notify} />
 
-          <div className="row row--wrap">
+          <div className="acciones-ficha">
             {!anadiendoVersion && (
               <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAnadiendoVersion(true)}>
-                ➕ Otra plataforma
+                <Plus aria-hidden /> Otra plataforma
               </button>
             )}
             {game.versions.length > 1 && (
@@ -365,7 +478,7 @@ export function GameSheet({ game, platforms, families, providers, onChange, onDe
                     .catch((err: ApiError) => notify(err.message, 'bad'));
                 }}
               >
-                Quitar la de {version.platformName}
+                <X aria-hidden /> Quitar la de {version.platformName}
               </button>
             )}
           </div>
@@ -410,7 +523,7 @@ function ArtPicker({
       {images === null && <span className="spinner" />}
       {images?.length === 0 && <p className="muted">SteamGridDB no tiene imágenes de ese tipo para este juego.</p>}
       {images && images.length > 0 && (
-        <div className="results" style={{ maxHeight: 260 }}>
+        <div className="results" style={{ maxHeight: 300, overflowY: 'auto', padding: 4 }}>
           {images.slice(0, 24).map((image) => (
             <button key={image.url} type="button" className="result" onClick={() => onPick(image.url, image.thumb)}>
               <div className="result__art" style={type === 'grid' ? undefined : { aspectRatio: '16 / 9' }}>

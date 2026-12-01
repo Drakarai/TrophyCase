@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Check, History, Pencil, Play, Repeat2, Trophy, X } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { formatDate } from '../lib/format';
 import type { GameDetail, Platform } from '../lib/types';
@@ -167,8 +168,10 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
   }
 
   return (
-    <div className="card">
-      <div className="card__title">Veces que te lo has pasado</div>
+    <section className="card">
+      <h3 className="card__title">
+        <History aria-hidden /> Veces que te lo has pasado
+      </h3>
 
       <ol className="veces">
         {partidas.map((partida, posicion) => (
@@ -180,10 +183,12 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
               onClick={() => abrirEdicion(partida)}
               title="Cambiar la fecha o la plataforma"
             >
-              {describirPartida(partida)} ✎
+              {describirPartida(partida)}
+              <Pencil aria-hidden />
             </button>
             {game.versions.length > 1 && (
-              <span className="pill" style={{ background: colorDe(partida.platform) }}>
+              <span className="pill">
+                <span className="chip__dot" style={{ background: colorDe(partida.platform) ?? '#888' }} />
                 {nombreDe(partida.platform)}
               </span>
             )}
@@ -194,7 +199,7 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
                 aria-label={`Quitar la ${posicion + 1}.ª vez`}
                 onClick={() => borrar(partida)}
               >
-                ✕
+                <X aria-hidden />
               </button>
             )}
             {partida.note && <p className="veces__nota">{partida.note}</p>}
@@ -222,7 +227,8 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
       {formulario === null ? (
         <div className="row row--wrap" style={{ marginTop: 10 }}>
           <button type="button" className="btn btn--sm" onClick={abrirNueva}>
-            {game.replayingOn ? '🏆 Ya me lo he vuelto a pasar' : '🔁 Me lo he vuelto a pasar'}
+            {game.replayingOn ? <Trophy aria-hidden /> : <Repeat2 aria-hidden />}
+            {game.replayingOn ? 'Ya me lo he vuelto a pasar' : 'Me lo he vuelto a pasar'}
           </button>
           {!game.replayingOn && (
             <button
@@ -230,7 +236,7 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
               className="btn btn--ghost btn--sm"
               onClick={() => setFormulario({ modo: 'rejugando' })}
             >
-              ▶️ Lo estoy rejugando ahora
+              <Play aria-hidden /> Lo estoy rejugando
             </button>
           )}
         </div>
@@ -313,7 +319,8 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
                 />
               ) : (
                 <div className="row row--wrap" style={{ marginTop: 6 }}>
-                  <span className="pill" style={{ background: colorDe(donde) }}>
+                  <span className="pill">
+                    <span className="chip__dot" style={{ background: colorDe(donde) ?? '#888' }} />
                     {nombreDe(donde)}
                   </span>
                   <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEligiendoConsola(true)}>
@@ -357,7 +364,7 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
 
           <div className="row" style={{ marginTop: 12 }}>
             <button type="button" className="btn btn--primary btn--sm" disabled={guardando} onClick={guardar}>
-              {guardando ? <span className="spinner" /> : formulario.modo === 'nueva' ? '🔁' : '💾'}{' '}
+              {guardando ? <span className="spinner" /> : formulario.modo === 'nueva' ? <Repeat2 aria-hidden /> : <Check aria-hidden />}{' '}
               {formulario.modo === 'nueva' ? 'Apuntar' : 'Guardar'}
             </button>
             <button type="button" className="btn btn--ghost btn--sm" onClick={cerrar}>
@@ -367,11 +374,6 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
         </div>
       )}
 
-      <p className="muted" style={{ marginTop: 8 }}>
-        Cada una puede llevar su propia nota, aparte de tu opinión del juego. Cada vez aparece en su año y en su
-        plataforma dentro de la estantería. Si apuntas o corriges una y queda
-        anterior a las que ya había, se recolocan solas. Rejugarlo en otra plataforma le da su propia lista de logros.
-      </p>
-    </div>
+    </section>
   );
 }

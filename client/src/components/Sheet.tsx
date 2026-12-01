@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import { useCierreDeslizando } from '../lib/gestos';
 import { abrirPanel } from '../lib/sheetHistory';
 
@@ -64,7 +65,7 @@ export function Sheet({ title, onClose, children, narrow, headExtra, bare, sinAr
             <h2 className="sheet__title">{title}</h2>
             {headExtra}
             <button type="button" className="btn btn--icon sheet__close" onClick={onClose} aria-label="Cerrar">
-              ✕
+              <X />
             </button>
           </header>
         )}

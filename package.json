@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Diario personal de juegos pasados: por a\u00f1o, por consola, con notas, rese\u00f1as y trofeos (Steam / RetroAchievements) e im\u00e1genes de SteamGridDB.",
+  "description": "Diario personal de juegos pasados: por año, por consola, con notas, reseñas y trofeos (Steam / RetroAchievements) e imágenes de SteamGridDB.",
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "node --watch server/index.js",
@@ -15,8 +15,11 @@
     "migrate:json": "node scripts/import-json-library.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource/m-plus-rounded-1c": "5.3.0",
     "@libsql/client": "^0.17.4",
     "express": "^4.21.2",
+    "lucide-react": "1.69.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

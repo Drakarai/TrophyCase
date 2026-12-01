@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Crown } from 'lucide-react';
 import { compararAnios, etiquetaAnio, expandirApariciones, formatRating } from '../lib/format';
 import type { Game, Platform } from '../lib/types';
 import { Sheet } from './Sheet';
@@ -52,7 +53,7 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
     >
       <div className="sheet__body">
         {anios.length > 0 && (
-          <div className="chips" style={{ marginBottom: 18 }}>
+          <div className="chips chips--scroll" style={{ marginBottom: 18 }}>
             <button type="button" className="chip" aria-pressed={anio === null} onClick={() => setAnio(null)}>
               Todo
             </button>
@@ -82,7 +83,13 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
               <div className="mosaico">
                 {seleccion.map((game) =>
                   game.art.grid ? (
-                    <img key={game.id} src={game.art.grid} alt={game.title} title={game.title} loading="lazy" />
+                    <img
+                      key={game.id}
+                      src={game.art.gridThumb ?? game.art.grid}
+                      alt={game.title}
+                      title={game.title}
+                      loading="lazy"
+                    />
                   ) : (
                     <span key={game.id} className="mosaico__hueco" title={game.title}>
                       {game.title}
@@ -121,9 +128,10 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
 
             {resumen.mejor && (
               <div className="destacado">
-                {resumen.mejor.art.grid && <img src={resumen.mejor.art.grid} alt="" />}
+                {resumen.mejor.art.grid && <img src={resumen.mejor.art.gridThumb ?? resumen.mejor.art.grid} alt="" />}
                 <div>
                   <div className="destacado__etiqueta">
+                    <Crown aria-hidden style={{ width: 14, height: 14 }} />
                     {anio === null
                       ? 'Lo mejor que has jugado'
                       : anio === 'desconocido'

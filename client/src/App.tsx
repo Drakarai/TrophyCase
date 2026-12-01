@@ -1,4 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUp,
+  ArrowUpDown,
+  Bookmark,
+  ChartColumn,
+  Gamepad2,
+  KeyRound,
+  Moon,
+  Plus,
+  RefreshCw,
+  Search,
+  SearchX,
+  Settings,
+  SlidersHorizontal,
+  Star,
+  Sun,
+  PartyPopper,
+  Target,
+  Trophy,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { api, ApiError, setUnauthorizedHandler } from './lib/api';
 import {
   claveAparicion,
@@ -161,7 +183,7 @@ export function App() {
     // Que la barra de estado de Android acompañe al tema.
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'wii' ? '#e4ebf2' : '#1a2939');
+      ?.setAttribute('content', theme === 'wii' ? '#f4f7fa' : '#121a24');
   }, [theme]);
   useEffect(() => localStorage.setItem('trophycase:grouping', grouping), [grouping]);
   useEffect(() => localStorage.setItem('trophycase:sort', sort), [sort]);
@@ -436,9 +458,9 @@ export function App() {
           {busquedaAbierta ? (
             // En móvil la barra es de una sola fila, así que el buscador ocupa
             // su sitio en lugar de añadir otra.
-            <>
+            <div className="topbar__busqueda">
               <div className="field field--grow">
-                <span>🔍</span>
+                <Search aria-hidden />
                 <input
                   autoFocus
                   value={query}
@@ -449,41 +471,45 @@ export function App() {
               </div>
               <button
                 type="button"
-                className="btn btn--icon"
+                className="btn btn--icon btn--ghost"
                 aria-label="Cerrar la búsqueda"
                 onClick={() => {
                   setQuery('');
                   setBusquedaAbierta(false);
                 }}
               >
-                ✕
+                <X />
               </button>
-            </>
+            </div>
           ) : (
             <>
               <div className="topbar__brand">
-                <span className="topbar__mark">🏆</span>
+                <span className="topbar__mark" aria-hidden>
+                  <Trophy />
+                </span>
                 <span className="topbar__nombre">TrophyCase</span>
               </div>
 
               <div className="topbar__actions">
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={vista === 'estanteria'}
-                  onClick={() => setVista('estanteria')}
-                >
-                  Estantería
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={vista === 'pendientes'}
-                  onClick={() => setVista('pendientes')}
-                >
-                  Pendientes
-                  {pendientesTotal > 0 && <span className="chip__contador">{pendientesTotal}</span>}
-                </button>
+                <div className="segmented" role="group" aria-label="Vista">
+                  <button
+                    type="button"
+                    className="segmented__opcion"
+                    aria-pressed={vista === 'estanteria'}
+                    onClick={() => setVista('estanteria')}
+                  >
+                    Estantería
+                  </button>
+                  <button
+                    type="button"
+                    className="segmented__opcion"
+                    aria-pressed={vista === 'pendientes'}
+                    onClick={() => setVista('pendientes')}
+                  >
+                    Pendientes
+                    {pendientesTotal > 0 && <span className="segmented__contador">{pendientesTotal}</span>}
+                  </button>
+                </div>
               </div>
 
               <div className="topbar__clock">
@@ -493,23 +519,15 @@ export function App() {
                 </span>
               </div>
 
-              {/* Sólo en móvil: en escritorio el buscador vive en los filtros. */}
+              {/* Sólo en móvil: en escritorio el buscador vive en la barra de herramientas. */}
               <button
                 type="button"
-                className="btn btn--icon topbar__lupa"
-                aria-label="Buscar"
+                className="btn btn--icon btn--ghost topbar__lupa"
+                aria-label={query ? `Buscar (ahora: ${query})` : 'Buscar'}
+                aria-pressed={Boolean(query)}
                 onClick={() => setBusquedaAbierta(true)}
               >
-                {query ? '🔎' : '🔍'}
-              </button>
-
-              <button
-                type="button"
-                className="btn btn--icon"
-                title={theme === 'wii' ? 'Cambiar al tema Steam' : 'Cambiar al tema Wii'}
-                onClick={() => setTheme(theme === 'wii' ? 'steam' : 'wii')}
-              >
-                {theme === 'wii' ? '🌙' : '☀️'}
+                <Search />
               </button>
             </>
           )}
@@ -518,14 +536,20 @@ export function App() {
 
       <main className="shell__body">
         {offline && (
-          <div className="note note--warn" style={{ marginBottom: 16 }}>
-            Sin conexión. Puedes mirar tu estantería, pero no añadir juegos ni guardar cambios hasta que vuelva la red.
+          <div className="note note--warn">
+            <WifiOff aria-hidden />
+            <span>
+              Sin conexión. Puedes mirar tu estantería, pero no añadir juegos ni guardar cambios hasta que vuelva la red.
+            </span>
           </div>
         )}
 
         {!loading && !offline && !providers.steamgriddb && (
-          <div className="note note--warn" style={{ marginBottom: 16 }}>
-            Falta la clave de SteamGridDB: sin ella no se pueden buscar juegos ni traer carátulas.{' '}
+          <div className="note note--warn">
+            <KeyRound aria-hidden />
+            <span style={{ flex: 1 }}>
+              Falta la clave de SteamGridDB: sin ella no se pueden buscar juegos ni traer carátulas.
+            </span>
             <button type="button" className="btn btn--sm" onClick={() => setOverlay('settings')}>
               Configurarla
             </button>
@@ -533,121 +557,159 @@ export function App() {
         )}
 
         {games.length > 0 && (
-          <div className={`filters${filtersOpen ? ' filters--open' : ''}`}>
-            <div className="row" style={{ gap: 10 }}>
-              <div className="field field--grow">
-                <span>🔍</span>
+          <>
+            <div className="toolbar">
+              {/* En escritorio el buscador está aquí; en móvil, tras la lupa de arriba. */}
+              <div className="field field--grow toolbar__buscar">
+                <Search aria-hidden />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Buscar en tu estantería…"
+                  aria-label="Buscar en tu estantería"
                 />
               </div>
-              <button
-                type="button"
-                className="btn btn--sm filters__toggle"
-                aria-expanded={filtersOpen}
-                onClick={() => setFiltersOpen((v) => !v)}
-              >
-                {activeFilters > 0 ? `Filtros · ${activeFilters}` : 'Filtros'}
-              </button>
-            </div>
-
-            <div className="filters__extra">
-              {vista === 'estanteria' && (
-              <div className="field">
-                <select
-                  value={yearFilter === null ? '' : String(yearFilter)}
-                  onChange={(event) => {
-                    const valor = event.target.value;
-                    setYearFilter(valor === '' ? null : valor === 'desconocido' ? 'desconocido' : Number(valor));
-                  }}
-                  aria-label="Filtrar por año"
-                >
-                  <option value="">Todos los años</option>
-                  {usedYears.map((year) => (
-                    <option key={year === null ? 'desconocido' : year} value={year === null ? 'desconocido' : year}>
-                      {etiquetaAnio(year)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              )}
 
               {vista === 'estanteria' && (
-                <div className="chips">
+                <div className="segmented segmented--sm" role="group" aria-label="Agrupar la estantería">
                   <button
                     type="button"
-                    className="chip"
+                    className="segmented__opcion"
                     aria-pressed={grouping === 'year'}
                     onClick={() => setGrouping('year')}
                   >
-                    Por año
+                    Año
                   </button>
                   <button
                     type="button"
-                    className="chip"
+                    className="segmented__opcion"
                     aria-pressed={grouping === 'platform'}
                     onClick={() => setGrouping('platform')}
                   >
-                    Por consola
+                    Consola
                   </button>
                 </div>
               )}
 
-              <div className="field">
-                <select
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value as SortMode)}
-                  aria-label="Ordenar"
-                >
+              <label className="toolbar__orden">
+                <ArrowUpDown aria-hidden />
+                <select value={sort} onChange={(event) => setSort(event.target.value as SortMode)} aria-label="Ordenar">
                   {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
                     <option key={mode} value={mode}>
-                      Ordenar por {SORT_LABELS[mode].toLowerCase()}
+                      {SORT_LABELS[mode]}
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
+
+              <div className="spacer" />
 
               <button
                 type="button"
-                className="chip"
-                aria-pressed={onlyFavorites}
-                onClick={() => setOnlyFavorites((v) => !v)}
+                className="btn btn--sm filters__toggle"
+                aria-expanded={filtersOpen}
+                aria-label={activeFilters > 0 ? `Filtros (${activeFilters} puestos)` : 'Filtros'}
+                onClick={() => setFiltersOpen((v) => !v)}
               >
-                ★ Favoritos
+                <SlidersHorizontal aria-hidden />
+                <span className="toolbar__filtros-texto">Filtros</span>
+                {activeFilters > 0 && <span className="chip__contador">{activeFilters}</span>}
               </button>
 
               {(providers.steamProgress || providers.retroachievements || providers.playstation) && (
                 <button
                   type="button"
-                  className="btn btn--sm"
+                  className="btn btn--sm btn--icon"
                   disabled={sincronizando || offline}
                   onClick={() => void sincronizarTodo()}
-                  title="Releer el progreso de todos los juegos con trofeos"
+                  title="Sincronizar los trofeos de todos los juegos"
+                  aria-label="Sincronizar los trofeos de todos los juegos"
                 >
-                  {sincronizando ? <span className="spinner" /> : '🔄'} Sincronizar trofeos
+                  {sincronizando ? <span className="spinner" /> : <RefreshCw />}
                 </button>
               )}
-
-              {usedPlatforms.length > 1 && (
-                <div className="chips">
-                  {usedPlatforms.map((platform) => (
-                    <button
-                      key={platform.slug}
-                      type="button"
-                      className="chip"
-                      aria-pressed={platformFilter === platform.slug}
-                      onClick={() => setPlatformFilter(platformFilter === platform.slug ? null : platform.slug)}
-                    >
-                      <span className="chip__dot" style={{ background: platform.accent }} />
-                      {platform.short}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-          </div>
+
+            {filtersOpen && (
+              <div className="filtros">
+                {vista === 'estanteria' && usedYears.length > 0 && (
+                  <div className="filtros__grupo">
+                    <span className="etiqueta">Año</span>
+                    <div className="chips">
+                      <button
+                        type="button"
+                        className="chip"
+                        aria-pressed={yearFilter === null}
+                        onClick={() => setYearFilter(null)}
+                      >
+                        Todos
+                      </button>
+                      {usedYears.map((year) => {
+                        const clave = year === null ? ('desconocido' as const) : year;
+                        return (
+                          <button
+                            key={clave}
+                            type="button"
+                            className="chip"
+                            aria-pressed={yearFilter === clave}
+                            onClick={() => setYearFilter(yearFilter === clave ? null : clave)}
+                          >
+                            {etiquetaAnio(year)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {usedPlatforms.length > 1 && (
+                  <div className="filtros__grupo">
+                    <span className="etiqueta">Consola</span>
+                    <div className="chips">
+                      {usedPlatforms.map((platform) => (
+                        <button
+                          key={platform.slug}
+                          type="button"
+                          className="chip"
+                          aria-pressed={platformFilter === platform.slug}
+                          onClick={() => setPlatformFilter(platformFilter === platform.slug ? null : platform.slug)}
+                        >
+                          <span className="chip__dot" style={{ background: platform.accent }} />
+                          {platform.short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="filtros__pie">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={onlyFavorites}
+                    onClick={() => setOnlyFavorites((v) => !v)}
+                  >
+                    <Star aria-hidden />
+                    Sólo favoritos
+                  </button>
+                  <div className="spacer" />
+                  {activeFilters > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => {
+                        setYearFilter(null);
+                        setPlatformFilter(null);
+                        setOnlyFavorites(false);
+                      }}
+                    >
+                      Quitar filtros
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
         )}
 
         {loading && (
@@ -660,7 +722,9 @@ export function App() {
 
         {!loading && vista === 'estanteria' && games.length === 0 && (
           <div className="empty">
-            <div className="empty__mark">🎮</div>
+            <div className="empty__mark">
+              <Gamepad2 aria-hidden />
+            </div>
             <h2>Tu estantería está vacía</h2>
             <p>
               Dale al botón azul de abajo para añadir el primer juego que te hayas pasado. Se busca por nombre, se
@@ -674,7 +738,9 @@ export function App() {
 
         {!loading && vista === 'estanteria' && games.length > 0 && apariciones.length === 0 && jugando.length === 0 && (
           <div className="empty">
-            <div className="empty__mark">🔍</div>
+            <div className="empty__mark">
+              <SearchX aria-hidden />
+            </div>
             <h2>Nada coincide con eso</h2>
             <p>Prueba a quitar algún filtro.</p>
           </div>
@@ -684,7 +750,9 @@ export function App() {
           <>
             {pendientes.length === 0 ? (
               <div className="empty">
-                <div className="empty__mark">📌</div>
+                <div className="empty__mark">
+                  <Bookmark aria-hidden />
+                </div>
                 <h2>{pendientesTotal === 0 ? 'Nada pendiente' : 'Nada coincide con eso'}</h2>
                 <p>
                   {pendientesTotal === 0
@@ -701,7 +769,7 @@ export function App() {
               <section className="year">
                 <div className="year__head" style={{ cursor: 'default' }}>
                   <span className="year__plate">
-                    📌 Pendientes
+                    Pendientes
                     <small>
                       {pendientes.length} {pendientes.length === 1 ? 'juego' : 'juegos'}
                     </small>
@@ -867,47 +935,59 @@ export function App() {
           aria-label="Volver arriba"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
-          ↑
+          <ArrowUp />
         </button>
       )}
 
-      <nav className="dock">
-        {/* Los laterales van agrupados para que el botón de añadir se quede
-            centrado sobre su ranura aunque a un lado haya más botones. */}
+      <nav className="dock" aria-label="Acciones principales">
+        {/* Los laterales van agrupados para que el botón de añadir quede en el
+            centro exacto aunque a cada lado haya un número distinto. */}
         <div className="dock__grupo dock__grupo--izq">
           <button
             type="button"
             className="dock__side"
             onClick={() => setOverlay('caza')}
             title="Cazador de platinos: lo que te falta por poco"
+            aria-label="Cazador de platinos"
             aria-pressed={overlay === 'caza'}
           >
-            🏆
+            <Trophy />
           </button>
           <button
             type="button"
             className="dock__side"
             onClick={() => setOverlay('stats')}
             title="Tus números"
+            aria-label="Tus números"
             aria-pressed={overlay === 'stats'}
           >
-            📊
+            <ChartColumn />
           </button>
         </div>
 
-        <button type="button" className="dock__main" onClick={() => setOverlay('add')} title="Añadir un juego">
-          +
+        <button type="button" className="dock__main" onClick={() => setOverlay('add')} title="Añadir un juego" aria-label="Añadir un juego">
+          <Plus />
         </button>
 
         <div className="dock__grupo dock__grupo--der">
           <button
             type="button"
             className="dock__side"
+            onClick={() => setTheme(theme === 'wii' ? 'steam' : 'wii')}
+            title={theme === 'wii' ? 'Cambiar al tema Steam' : 'Cambiar al tema Wii'}
+            aria-label={theme === 'wii' ? 'Cambiar al tema Steam' : 'Cambiar al tema Wii'}
+          >
+            {theme === 'wii' ? <Moon /> : <Sun />}
+          </button>
+          <button
+            type="button"
+            className="dock__side"
             onClick={() => setOverlay('settings')}
             title="Ajustes"
+            aria-label="Ajustes"
             aria-pressed={overlay === 'settings'}
           >
-            ⚙
+            <Settings />
           </button>
         </div>
       </nav>
@@ -975,6 +1055,9 @@ export function App() {
           providers={providers}
           notify={notify}
           onChange={applyGame}
+          onSavedInBackground={(updated) =>
+            setGames((current) => current.map((g) => (g.id === updated.id ? { ...updated } : g)))
+          }
           onDelete={removeGame}
           onClose={() => setOpenGame(null)}
         />
@@ -1001,7 +1084,7 @@ function Objetivo({ hechos, meta }: { hechos: number; meta: number }) {
     <section className={`objetivo${cumplido ? ' objetivo--cumplido' : ''}`}>
       <div className="objetivo__cabeza">
         <span className="objetivo__titulo">
-          {cumplido ? '🎉' : '🎯'} Objetivo de {anio}
+          {cumplido ? <PartyPopper aria-hidden /> : <Target aria-hidden />} Objetivo de {anio}
         </span>
         <span className="objetivo__cuenta">
           <b>{hechos}</b> de {meta}

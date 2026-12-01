@@ -1,3 +1,4 @@
+import { Repeat2, Star, Trophy } from 'lucide-react';
 import { usePulsacionLarga } from '../lib/gestos';
 import type { Game, Platform, TrophyStats } from '../lib/types';
 import { Stars } from './StarRating';
@@ -66,26 +67,37 @@ export function Channel({
         <span className="channel__gloss" />
         <span className="channel__crown">
           {/* Un juego rejugado sale en varios años: conviene decir cuál es cuál. */}
-          {rejugando && <span className="pill pill--repeat">🔁 Rejugando</span>}
-          {veces > 1 && <span className="pill pill--repeat">{vez}.ª vez</span>}
-          {game.favorite && <span className="pill pill--gold">★</span>}
-          {complete && <span className="pill pill--gold">100%</span>}
           {showPlatform && platform && <span className="pill">{platform.short}</span>}
+          {rejugando && (
+            <span className="pill" title="Lo estás rejugando">
+              <Repeat2 aria-hidden /> Rejugando
+            </span>
+          )}
+          {veces > 1 && <span className="pill">{vez}.ª vez</span>}
+          {complete && <span className="pill pill--gold">100%</span>}
+          {game.favorite && (
+            <span className="pill pill--gold" title="Favorito" aria-label="Favorito">
+              <Star aria-hidden fill="currentColor" />
+            </span>
+          )}
         </span>
       </div>
 
       <div className="channel__plate">
         <p className="channel__title">{game.title}</p>
         <div className="channel__meta">
-          {game.rating !== null ? <Stars value={game.rating} className="channel__stars" /> : <span>Sin nota</span>}
+          {/* Sin nota no se dice nada: «Sin nota» repetido en cada baldosa era
+              ruido que no aportaba. */}
+          {game.rating !== null ? <Stars value={game.rating} className="channel__stars" /> : <span />}
           {trophyStats.total > 0 && (
-            <span className="channel__count">
+            <span className="channel__count" title="Trofeos de esta versión">
+              <Trophy aria-hidden />
               {trophyStats.unlocked}/{trophyStats.total}
             </span>
           )}
         </div>
         {trophyStats.total > 0 && (
-          <div className="progress" style={{ marginTop: 7 }}>
+          <div className="progress">
             <div
               className={`progress__fill${complete ? ' progress__fill--done' : ''}`}
               style={{ width: `${trophyStats.percent}%` }}

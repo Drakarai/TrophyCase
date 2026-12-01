@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Search } from 'lucide-react';
 import { describeSources } from '../lib/format';
 import type { Platform, PlatformCandidate } from '../lib/types';
 
@@ -97,7 +98,7 @@ export function SelectorConsola({ platforms, families, valor, onChange, sugerida
       )}
 
       <div className="field field--grow" style={{ marginBottom: 12 }}>
-        <span>🔍</span>
+        <Search aria-hidden />
         <input
           value={filtro}
           onChange={(event) => setFiltro(event.target.value)}

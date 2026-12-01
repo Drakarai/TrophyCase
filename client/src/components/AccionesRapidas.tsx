@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Bookmark, ChevronRight, Gamepad2, Repeat2, Square, Star, StarOff, Trophy } from 'lucide-react';
 import { useCierreDeslizando } from '../lib/gestos';
 import { abrirPanel } from '../lib/sheetHistory';
 import type { Game, Platform } from '../lib/types';
@@ -18,7 +19,7 @@ const GRACIA_TRAS_ABRIR = 400;
 
 interface Accion {
   clave: string;
-  icono: string;
+  icono: ReactNode;
   texto: string;
   hacer: () => void;
 }
@@ -69,13 +70,13 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
     game.favorite
       ? {
           clave: 'quitar-favorito',
-          icono: '☆',
+          icono: <StarOff />,
           texto: 'Quitar de favoritos',
           hacer: () => onPatch(game, { favorite: false }, `«${game.title}» ya no es favorito.`),
         }
       : {
           clave: 'favorito',
-          icono: '★',
+          icono: <Star />,
           texto: 'Marcar como favorito',
           hacer: () => onPatch(game, { favorite: true }, `«${game.title}» a favoritos.`),
         },
@@ -89,13 +90,13 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
       game.replayingOn
         ? {
             clave: 'dejar-rejugar',
-            icono: '⏹️',
+            icono: <Square />,
             texto: 'Ya no lo estoy rejugando',
             hacer: () => onPatch(game, { replayingOn: null }, `«${game.title}» ya no consta como rejugada.`),
           }
         : {
             clave: 'rejugar',
-            icono: '🔁',
+            icono: <Repeat2 />,
             texto: `Lo estoy rejugando (${platform?.name ?? game.platform})`,
             hacer: () =>
               onPatch(game, { replayingOn: game.platform }, `«${game.title}» consta como rejugada en curso.`),
@@ -104,7 +105,7 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
   } else if (game.status !== 'playing') {
     acciones.push({
       clave: 'jugando',
-      icono: '🎮',
+      icono: <Gamepad2 />,
       texto: 'Lo estoy jugando',
       hacer: () => onPatch(game, { status: 'playing' }, `«${game.title}» a «ahora jugando».`),
     });
@@ -113,7 +114,7 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
   if (game.status !== 'beaten') {
     acciones.push({
       clave: 'pasado',
-      icono: '✓',
+      icono: <Trophy />,
       // Un pendiente que se marca aquí no tiene año todavía: se le pone hoy,
       // que es lo que casi siempre acierta, y en la ficha se corrige.
       texto: `Me lo he pasado (${hoy.getFullYear()})`,
@@ -129,7 +130,7 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
   if (game.status !== 'pending') {
     acciones.push({
       clave: 'pendiente',
-      icono: '📌',
+      icono: <Bookmark />,
       texto: 'Moverlo a pendientes',
       hacer: () => onPatch(game, { status: 'pending' }, `«${game.title}» a pendientes.`),
     });
@@ -137,7 +138,7 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
 
   acciones.push({
     clave: 'ficha',
-    icono: '›',
+    icono: <ChevronRight />,
     texto: 'Abrir la ficha',
     hacer: () => onOpen(game),
   });

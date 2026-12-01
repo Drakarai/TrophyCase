@@ -1,4 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Award,
+  Check,
+  Gamepad2,
+  Joystick,
+  Medal,
+  Monitor,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Trophy as TrophyIcon,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { formatShortDate, SOURCE_LABEL } from '../lib/format';
 import type { GameDetail, ProviderStatus, PsnMatch, RaMatch, Trophy, TrophyTier, Version } from '../lib/types';
@@ -18,11 +32,12 @@ type Filter = 'todos' | 'conseguidos' | 'pendientes';
 type Origen = 'steam' | 'retroachievements' | 'playstation';
 
 /** El rango de un trofeo de PlayStation, con su medalla. */
-const MEDALLA: Record<TrophyTier, string> = {
-  bronze: '🥉',
-  silver: '🥈',
-  gold: '🥇',
-  platinum: '🏆',
+/** El color de cada rango, en una medalla pequeña junto a su nombre. */
+const COLOR_TIER: Record<TrophyTier, string> = {
+  bronze: '#c47c3e',
+  silver: '#9aa6b2',
+  gold: '#d4a017',
+  platinum: '#7fa7c9',
 };
 const NOMBRE_TIER: Record<TrophyTier, string> = {
   bronze: 'Bronce',
@@ -106,27 +121,47 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
     );
 
   return (
-    <div className="card">
-      <div className="trophy-head">
-        <div className="trophy-head__score">
-          {stats.unlocked}
-          <small>/{stats.total || '—'}</small>
+    <section className="card">
+      <h3 className="card__title">
+        <TrophyIcon aria-hidden /> Trofeos
+      </h3>
+
+      {/* Sin trofeos no se enseña un «0/—» con su barra vacía: se dice. */}
+      {stats.total === 0 ? (
+        <div className="trofeos-vacios">
+          <span className="trofeos-vacios__icono">
+            <TrophyIcon aria-hidden />
+          </span>
+          <span>
+            Todavía no hay trofeos de la versión de {version.platformName}. Tráelos de{' '}
+            {SERVICIOS[recomendado].nombre} o apúntalos a mano.
+          </span>
         </div>
-        <div style={{ flex: 1 }}>
-          <div className="progress">
-            <div
-              className={`progress__fill${complete ? ' progress__fill--done' : ''}`}
-              style={{ width: `${stats.percent}%` }}
-            />
+      ) : (
+        <div className="trophy-head">
+          <div className="trophy-head__score">
+            {stats.unlocked}
+            <small>/{stats.total}</small>
           </div>
-          <div className="muted" style={{ marginTop: 4 }}>
-            {stats.total === 0
-              ? 'Sin trofeos todavía'
-              : `${stats.percent}% completado${stats.totalPoints ? ` · ${stats.points}/${stats.totalPoints} puntos` : ''}`}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="progress">
+              <div
+                className={`progress__fill${complete ? ' progress__fill--done' : ''}`}
+                style={{ width: `${stats.percent}%` }}
+              />
+            </div>
+            <div className="muted" style={{ marginTop: 6 }}>
+              {stats.percent} % completado
+              {stats.totalPoints ? ` · ${stats.points}/${stats.totalPoints} puntos` : ''}
+            </div>
           </div>
+          {complete && (
+            <span className="pill pill--gold">
+              <Award aria-hidden /> Completado
+            </span>
+          )}
         </div>
-        {complete && <span className="pill pill--gold">¡Platino!</span>}
-      </div>
+      )}
 
       {/* --- traer trofeos --- */}
       <div className="row row--wrap" style={{ marginBottom: 12 }}>
@@ -144,7 +179,8 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
               onClick={() => importFrom(origen, enlace)}
               title={listo ? '' : ficha.falta}
             >
-              {busy === `import-${origen}` ? <span className="spinner" /> : ficha.icono} {ficha.verbo} de {ficha.nombre}
+              {busy === `import-${origen}` ? <span className="spinner" /> : <ficha.Icono aria-hidden />} {ficha.verbo} de{' '}
+              {ficha.nombre}
             </button>
           ) : (
             <button
@@ -155,7 +191,7 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
               disabled={!listo}
               title={listo ? '' : ficha.falta}
             >
-              {ficha.icono} Enlazar con {ficha.nombre}
+              <ficha.Icono aria-hidden /> Enlazar con {ficha.nombre}
             </button>
           );
         })}
@@ -190,7 +226,7 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
               )
             }
           >
-            {busy === 'sync' ? <span className="spinner" /> : '🔄'} Sincronizar progreso
+            {busy === 'sync' ? <span className="spinner" /> : <RefreshCw aria-hidden />} Sincronizar
           </button>
         )}
       </div>
@@ -249,7 +285,9 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
                 className={`trophy ${trophy.unlocked ? 'trophy--unlocked' : 'trophy--locked'}`}
                 onClick={() => toggle(trophy)}
               >
-                <span className="trophy__check">✓</span>
+                <span className="trophy__check">
+                  <Check aria-hidden style={{ width: 13, height: 13, strokeWidth: 3 }} />
+                </span>
                 {(trophy.unlocked ? trophy.icon : trophy.iconLocked ?? trophy.icon) ? (
                   <img
                     className="trophy__icon"
@@ -258,8 +296,8 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
                     loading="lazy"
                   />
                 ) : (
-                  <span className="trophy__icon" style={{ display: 'grid', placeItems: 'center' }}>
-                    🏅
+                  <span className="trophy__icon" style={{ display: 'grid', placeItems: 'center', color: 'var(--text-faint)' }}>
+                    <Award aria-hidden style={{ width: 20, height: 20 }} />
                   </span>
                 )}
                 <span className="trophy__text">
@@ -271,12 +309,13 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
                 </span>
                 <span className="trophy__side">
                   {trophy.tier ? (
-                    <div title={NOMBRE_TIER[trophy.tier]}>
-                      {MEDALLA[trophy.tier]} {NOMBRE_TIER[trophy.tier]}
+                    <div title={NOMBRE_TIER[trophy.tier]} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <Medal aria-hidden style={{ width: 13, height: 13, color: COLOR_TIER[trophy.tier] }} />
+                      {NOMBRE_TIER[trophy.tier]}
                     </div>
                   ) : null}
                   {trophy.points ? <div>{trophy.points} pts</div> : null}
-                  {trophy.rarity !== null ? <div>{trophy.rarity.toFixed(1)}%</div> : null}
+                  {trophy.rarity !== null ? <div>{trophy.rarity.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %</div> : null}
                   {trophy.unlockedAt ? <div>{formatShortDate(trophy.unlockedAt)}</div> : null}
                   {trophy.source === 'manual' && (
                     <span
@@ -292,8 +331,9 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
                         event.stopPropagation();
                         void run('del', () => api.deleteTrophy(game.id, trophy.id), onChange);
                       }}
+                      aria-label="Borrar este trofeo"
                     >
-                      ✕
+                      <X aria-hidden />
                     </span>
                   )}
                 </span>
@@ -319,7 +359,7 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
         }}
       >
         <div className="field field--grow">
-          <span>➕</span>
+          <Plus aria-hidden />
           <input
             value={manualName}
             onChange={(event) => setManualName(event.target.value)}
@@ -341,11 +381,11 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
               void run('clear', () => api.clearTrophies(game.id, plataforma), onChange);
             }}
           >
-            Vaciar trofeos
+            <Trash2 aria-hidden /> Vaciar trofeos
           </button>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -356,21 +396,21 @@ const COSA: Record<Origen, string> = {
   playstation: 'trofeos',
 };
 
-const SERVICIOS: Record<Origen, { icono: string; nombre: string; verbo: string; falta: string }> = {
+const SERVICIOS: Record<Origen, { Icono: LucideIcon; nombre: string; verbo: string; falta: string }> = {
   playstation: {
-    icono: '🎮',
+    Icono: Gamepad2,
     nombre: 'PlayStation',
     verbo: 'Trofeos',
     falta: 'Pega tu NPSSO de PlayStation en Ajustes',
   },
   steam: {
-    icono: '🎯',
+    Icono: Monitor,
     nombre: 'Steam',
     verbo: 'Logros',
     falta: 'Configura la clave de la Steam Web API en Ajustes',
   },
   retroachievements: {
-    icono: '👾',
+    Icono: Joystick,
     nombre: 'RetroAchievements',
     verbo: 'Logros',
     falta: 'Configura tu usuario y tu Web API Key de RetroAchievements en Ajustes',
@@ -504,7 +544,7 @@ function LinkPicker({
               <span className="trophy__text">
                 <span className="trophy__name">{hit.title}</span>
                 <span className="trophy__desc">
-                  {hit.platform} · {hit.earned.total}/{hit.defined.total} trofeos ({hit.progress}%)
+                  {hit.platform} · {hit.earned.total}/{hit.defined.total} trofeos ({hit.progress} %)
                   {hit.defined.platinum > 0 && (hit.earned.platinum > 0 ? ' · platino ✓' : ' · con platino')}
                 </span>
               </span>
