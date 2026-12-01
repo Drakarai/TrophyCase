@@ -25,8 +25,8 @@ interface Props {
 }
 
 /**
- * Un "canal": la baldosa de la estantería. Carátula vertical de SteamGridDB
- * (formato Steam) dentro de un marco acristalado (formato Wii).
+ * Una carátula de la estantería: la portada vertical de SteamGridDB con sus
+ * sellos encima y el título, la nota y los trofeos debajo.
  */
 export function Channel({
   game,
@@ -64,7 +64,6 @@ export function Channel({
         ) : (
           <span className="channel__fallback">{game.title}</span>
         )}
-        <span className="channel__gloss" />
         <span className="channel__crown">
           {/* Un juego rejugado sale en varios años: conviene decir cuál es cuál. */}
           {showPlatform && platform && <span className="pill">{platform.short}</span>}
@@ -88,7 +87,7 @@ export function Channel({
         <div className="channel__meta">
           {/* Sin nota no se dice nada: «Sin nota» repetido en cada baldosa era
               ruido que no aportaba. */}
-          {game.rating !== null ? <Stars value={game.rating} className="channel__stars" /> : <span />}
+          {game.rating !== null && <Stars value={game.rating} className="channel__stars" />}
           {trophyStats.total > 0 && (
             <span className="channel__count" title="Trofeos de esta versión">
               <Trophy aria-hidden />

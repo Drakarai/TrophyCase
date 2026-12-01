@@ -7,18 +7,20 @@ Funciona como **app instalable en PC y en Android** (es una PWA) contra un
 servidor propio en la nube, así que la misma biblioteca la tienes en los dos
 sitios. También se puede ejecutar entera en tu ordenador si prefieres.
 
-La estética mezcla el **Menú de Wii** (cristal, plata, canales redondeados, el
-botón azul del dock) con la **estantería de Steam** (carátulas verticales, filas
-de logros, azul `#66c0f4`). Trae los dos temas y se cambia con el botón de la
-luna/sol del dock.
+El diseño es el de una biblioteca moderna y sobria: fondos neutros para que el
+color lo pongan las carátulas, un único acento índigo y la tipografía Inter. En
+el ordenador la navegación va en una **barra lateral**; en el móvil y la
+tableta, en **pestañas abajo**, al alcance del pulgar. Tiene **tema claro y
+oscuro** (o el que use tu sistema), y se elige en Ajustes → Apariencia.
 
 Por dentro sigue unas pocas reglas para que todo se vea de una pieza: un solo
-color de acento por tema (el dorado queda para favoritos, platinos y 100 %), el
-color de cada consola sólo como un punto, Inter para leer y la letra redondeada
-del Menú de Wii sólo en titulares, e iconos de trazo
-([Lucide](https://lucide.dev)) en vez de emojis. Las tipografías van dentro de
-la app, así que se ven igual sin conexión. Todo está en
+color de acento (el dorado queda para favoritos, platinos y 100 %), el color de
+cada consola sólo como un punto, radios pequeños y constantes, e iconos de
+trazo ([Lucide](https://lucide.dev)) en vez de emojis. La tipografía va dentro
+de la app, así que se ve igual sin conexión. Todo está en
 `client/src/styles/theme.css`.
+
+En el ordenador, la tecla <kbd>/</kbd> lleva al buscador.
 
 ---
 
@@ -317,7 +319,7 @@ server/
 client/
   public/               manifiesto de la PWA, service worker e iconos
   src/components/       canal, estrellas, asistente, ficha, trofeos, ajustes
-  src/styles/theme.css  los dos temas (Wii y Steam) como variables CSS
+  src/styles/theme.css  los temas claro y oscuro como variables CSS
 scripts/                generación de iconos e importación de la versión antigua
 ```
 

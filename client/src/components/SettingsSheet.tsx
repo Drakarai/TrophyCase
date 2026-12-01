@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Archive, Check, Download, ImageIcon, KeyRound, LogOut, Target, Upload, Zap } from 'lucide-react';
+import { Archive, Check, Download, ImageIcon, KeyRound, LogOut, Monitor, Moon, Palette, Sun, Target, Upload, Zap } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import type { SettingsView } from '../lib/types';
+import type { Tema } from '../App';
 import { Sheet } from './Sheet';
 import type { Notify } from './Toasts';
 
@@ -106,16 +107,26 @@ const SERVICIOS: Servicio[] = [
   },
 ];
 
+const TEMAS: { valor: Tema; nombre: string; Icono: typeof Sun }[] = [
+  { valor: 'claro', nombre: 'Claro', Icono: Sun },
+  { valor: 'oscuro', nombre: 'Oscuro', Icono: Moon },
+  { valor: 'sistema', nombre: 'Sistema', Icono: Monitor },
+];
+
 export function SettingsSheet({
   onClose,
   onSaved,
   onLoggedOut,
   notify,
+  tema,
+  onTema,
 }: {
   onClose: () => void;
   onSaved: () => void;
   onLoggedOut: () => void;
   notify: Notify;
+  tema: Tema;
+  onTema: (tema: Tema) => void;
 }) {
   const [view, setView] = useState<SettingsView | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -191,6 +202,28 @@ export function SettingsSheet({
   return (
     <Sheet title="Ajustes" onClose={onClose} narrow>
       <div className="sheet__body">
+        {/* El tema se aplica al momento y se recuerda en este dispositivo: no
+            espera al botón de Guardar, que es para las claves. */}
+        <h2 className="ajustes__seccion ajustes__seccion--primera">Apariencia</h2>
+        <section className="card" style={{ marginBottom: 8 }}>
+          <h3 className="card__title">
+            <Palette aria-hidden /> Tema
+          </h3>
+          <div className="segmented segmented--ancho" role="group" aria-label="Tema">
+            {TEMAS.map(({ valor, nombre, Icono }) => (
+              <button
+                key={valor}
+                type="button"
+                className="segmented__opcion"
+                aria-pressed={tema === valor}
+                onClick={() => onTema(valor)}
+              >
+                <Icono aria-hidden /> {nombre}
+              </button>
+            ))}
+          </div>
+        </section>
+
         {view === null && <span className="spinner" />}
 
         {view && (

@@ -6,6 +6,7 @@ import {
   ChartColumn,
   Gamepad2,
   KeyRound,
+  LibraryBig,
   Moon,
   Plus,
   RefreshCw,
@@ -43,7 +44,8 @@ import { SettingsSheet } from './components/SettingsSheet';
 import { StatsSheet } from './components/StatsSheet';
 import { Toasts, useToasts } from './components/Toasts';
 
-type Theme = 'wii' | 'steam';
+/** Lo que eliges en Ajustes. «Sistema» sigue al modo claro u oscuro del móvil o del PC. */
+export type Tema = 'claro' | 'oscuro' | 'sistema';
 type Grouping = 'year' | 'platform';
 /** Los pendientes viven aparte: mezclarlos con lo pasado ahogaría la estantería. */
 type Vista = 'estanteria' | 'pendientes';
@@ -77,6 +79,19 @@ const rememberedSession = () => {
   }
 };
 
+/** El tema guardado. Los nombres de la versión anterior se traducen solos. */
+function leerTema(): Tema {
+  try {
+    const guardado = localStorage.getItem('trophycase:theme');
+    if (guardado === 'claro' || guardado === 'oscuro' || guardado === 'sistema') return guardado;
+    if (guardado === 'wii') return 'claro';
+    if (guardado === 'steam') return 'oscuro';
+  } catch {
+    /* almacenamiento bloqueado */
+  }
+  return 'sistema';
+}
+
 const SORT_LABELS: Record<SortMode, string> = {
   title: 'Título',
   rating: 'Nota',
@@ -91,7 +106,11 @@ export function App() {
   // hay sesión, para no enseñar la biblioteca vacía por un instante.
   const [auth, setAuth] = useState<{ hasAccount: boolean; loggedIn: boolean } | null>(null);
 
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('trophycase:theme') as Theme) || 'wii');
+  const [tema, setTema] = useState<Tema>(leerTema);
+  const [sistemaOscuro, setSistemaOscuro] = useState(
+    () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false,
+  );
+  const oscuro = tema === 'oscuro' || (tema === 'sistema' && sistemaOscuro);
   const [grouping, setGrouping] = useState<Grouping>(
     () => (localStorage.getItem('trophycase:grouping') as Grouping) || 'year',
   );
@@ -178,13 +197,23 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem('trophycase:theme', theme);
-    // Que la barra de estado de Android acompañe al tema.
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'wii' ? '#f4f7fa' : '#121a24');
-  }, [theme]);
+    const consulta = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!consulta) return;
+    const alCambiar = (event: MediaQueryListEvent) => setSistemaOscuro(event.matches);
+    consulta.addEventListener('change', alCambiar);
+    return () => consulta.removeEventListener('change', alCambiar);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = oscuro ? 'dark' : 'light';
+    try {
+      localStorage.setItem('trophycase:theme', tema);
+    } catch {
+      /* sin almacenamiento: el tema dura lo que la pestaña */
+    }
+    // Que la barra de estado del móvil acompañe al tema.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', oscuro ? '#0b0b0d' : '#f6f6f7');
+  }, [tema, oscuro]);
   useEffect(() => localStorage.setItem('trophycase:grouping', grouping), [grouping]);
   useEffect(() => localStorage.setItem('trophycase:sort', sort), [sort]);
 
@@ -336,6 +365,26 @@ export function App() {
   // En móvil los filtros van plegados, así que el botón lleva la cuenta de
   // cuántos están puestos: si no, no se ve que la lista está recortada.
   const pendientesTotal = useMemo(() => games.filter((g) => g.status === 'pending').length, [games]);
+  const pasadosTotal = useMemo(() => games.filter((g) => g.status === 'beaten').length, [games]);
+  const jugandoTotal = useMemo(
+    () => games.filter((g) => g.status === 'playing' || Boolean(g.replayingOn)).length,
+    [games],
+  );
+
+  // «/» lleva al buscador, como en casi cualquier web con uno.
+  const buscador = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const alPulsar = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const donde = event.target as HTMLElement | null;
+      if (donde && (donde.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(donde.tagName))) return;
+      if (!buscador.current || document.querySelector('.overlay')) return;
+      event.preventDefault();
+      buscador.current.focus();
+    };
+    document.addEventListener('keydown', alPulsar);
+    return () => document.removeEventListener('keydown', alPulsar);
+  }, []);
 
   // Las consolas que más aparecen en tu biblioteca. Al añadir un juego suelen
   // ser las que buscas, y así no hay que recorrer la lista entera cada vez.
@@ -429,7 +478,6 @@ export function App() {
     return () => window.removeEventListener('scroll', alDesplazar);
   }, []);
 
-  const today = new Date();
 
   if (auth === null) {
     return (
@@ -451,90 +499,185 @@ export function App() {
     );
   }
 
+  const titulo = vista === 'estanteria' ? 'Estantería' : 'Pendientes';
+  const subtitulo =
+    vista === 'estanteria'
+      ? `${pasadosTotal} ${pasadosTotal === 1 ? 'juego pasado' : 'juegos pasados'}${
+          jugandoTotal > 0 ? ` · ${jugandoTotal} jugando ahora` : ''
+        }`
+      : `${pendientesTotal} ${pendientesTotal === 1 ? 'juego por jugar' : 'juegos por jugar'}`;
+  const cambiarVista = (siguiente: Vista) => {
+    setVista(siguiente);
+    window.scrollTo({ top: 0 });
+  };
+
   return (
-    <div className="shell">
-      <header className="topbar">
-        <div className="topbar__inner">
-          {busquedaAbierta ? (
-            // En móvil la barra es de una sola fila, así que el buscador ocupa
-            // su sitio en lugar de añadir otra.
-            <div className="topbar__busqueda">
-              <div className="field field--grow">
-                <Search aria-hidden />
-                <input
-                  autoFocus
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Buscar en tu estantería…"
-                  aria-label="Buscar en tu estantería"
-                />
+    <div className="app">
+      {/* Escritorio: la navegación vive en una barra lateral fija. */}
+      <aside className="sidebar" aria-label="Navegación">
+        <div className="sidebar__marca">
+          <span className="marca" aria-hidden>
+            <Trophy />
+          </span>
+          TrophyCase
+        </div>
+
+        <button type="button" className="btn btn--primary sidebar__anadir" onClick={() => setOverlay('add')}>
+          <Plus aria-hidden /> Añadir juego
+        </button>
+
+        <nav className="nav">
+          <span className="nav__seccion">Biblioteca</span>
+          <button
+            type="button"
+            className="nav__item"
+            aria-current={vista === 'estanteria' ? 'page' : undefined}
+            onClick={() => cambiarVista('estanteria')}
+          >
+            <LibraryBig aria-hidden /> Estantería
+            <span className="nav__cuenta">{pasadosTotal}</span>
+          </button>
+          <button
+            type="button"
+            className="nav__item"
+            aria-current={vista === 'pendientes' ? 'page' : undefined}
+            onClick={() => cambiarVista('pendientes')}
+          >
+            <Bookmark aria-hidden /> Pendientes
+            {pendientesTotal > 0 && <span className="nav__cuenta">{pendientesTotal}</span>}
+          </button>
+
+          <span className="nav__seccion">Trofeos</span>
+          <button
+            type="button"
+            className="nav__item"
+            aria-pressed={overlay === 'caza'}
+            onClick={() => setOverlay('caza')}
+          >
+            <Trophy aria-hidden /> Cazador de platinos
+          </button>
+          <button
+            type="button"
+            className="nav__item"
+            aria-pressed={overlay === 'stats'}
+            onClick={() => setOverlay('stats')}
+          >
+            <ChartColumn aria-hidden /> Tus números
+          </button>
+        </nav>
+
+        <div className="sidebar__pie">
+          <button
+            type="button"
+            className="nav__item"
+            onClick={() => setTema(oscuro ? 'claro' : 'oscuro')}
+            aria-label={oscuro ? 'Cambiar al tema claro' : 'Cambiar al tema oscuro'}
+          >
+            {oscuro ? <Sun aria-hidden /> : <Moon aria-hidden />} {oscuro ? 'Tema claro' : 'Tema oscuro'}
+          </button>
+          <button
+            type="button"
+            className="nav__item"
+            aria-pressed={overlay === 'settings'}
+            onClick={() => setOverlay('settings')}
+          >
+            <Settings aria-hidden /> Ajustes
+          </button>
+        </div>
+      </aside>
+
+      <div className="app__main">
+        <header className="pagehead">
+          <div className="pagehead__inner">
+            {busquedaAbierta ? (
+              // En el móvil la cabecera es de una sola fila, así que el
+              // buscador ocupa su sitio en lugar de añadir otra.
+              <div className="pagehead__busqueda">
+                <div className="field field--grow">
+                  <Search aria-hidden />
+                  <input
+                    autoFocus
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Buscar en tu estantería…"
+                    aria-label="Buscar en tu estantería"
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--icon btn--ghost"
+                  aria-label="Cerrar la búsqueda"
+                  onClick={() => {
+                    setQuery('');
+                    setBusquedaAbierta(false);
+                  }}
+                >
+                  <X />
+                </button>
               </div>
-              <button
-                type="button"
-                className="btn btn--icon btn--ghost"
-                aria-label="Cerrar la búsqueda"
-                onClick={() => {
-                  setQuery('');
-                  setBusquedaAbierta(false);
-                }}
-              >
-                <X />
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="topbar__brand">
-                <span className="topbar__mark" aria-hidden>
+            ) : (
+              <>
+                <span className="marca" aria-hidden>
                   <Trophy />
                 </span>
-                <span className="topbar__nombre">TrophyCase</span>
-              </div>
+                <div className="pagehead__titulos">
+                  <h1 className="pagehead__titulo">{titulo}</h1>
+                  {!loading && <p className="pagehead__sub">{subtitulo}</p>}
+                </div>
 
-              <div className="topbar__actions">
-                <div className="segmented" role="group" aria-label="Vista">
+                {games.length > 0 && (
+                  <div className="field pagehead__buscar">
+                    <Search aria-hidden />
+                    <input
+                      ref={buscador}
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          setQuery('');
+                          event.currentTarget.blur();
+                        }
+                      }}
+                      placeholder="Buscar en tu estantería…"
+                      aria-label="Buscar en tu estantería"
+                    />
+                    {!query && (
+                      <span className="kbd" aria-hidden>
+                        /
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Móvil y tableta: lo que en el escritorio está en la barra lateral. */}
+                <div className="pagehead__acciones">
+                  {games.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn--icon btn--ghost pagehead__lupa"
+                      aria-label={query ? `Buscar (ahora: ${query})` : 'Buscar'}
+                      aria-pressed={Boolean(query)}
+                      onClick={() => setBusquedaAbierta(true)}
+                    >
+                      <Search />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="segmented__opcion"
-                    aria-pressed={vista === 'estanteria'}
-                    onClick={() => setVista('estanteria')}
+                    className="btn btn--icon btn--ghost"
+                    aria-label="Ajustes"
+                    title="Ajustes"
+                    onClick={() => setOverlay('settings')}
                   >
-                    Estantería
-                  </button>
-                  <button
-                    type="button"
-                    className="segmented__opcion"
-                    aria-pressed={vista === 'pendientes'}
-                    onClick={() => setVista('pendientes')}
-                  >
-                    Pendientes
-                    {pendientesTotal > 0 && <span className="segmented__contador">{pendientesTotal}</span>}
+                    <Settings />
                   </button>
                 </div>
-              </div>
+              </>
+            )}
+          </div>
+        </header>
 
-              <div className="topbar__clock">
-                <b>{today.getFullYear()}</b>
-                <span>
-                  {today.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
-                </span>
-              </div>
-
-              {/* Sólo en móvil: en escritorio el buscador vive en la barra de herramientas. */}
-              <button
-                type="button"
-                className="btn btn--icon btn--ghost topbar__lupa"
-                aria-label={query ? `Buscar (ahora: ${query})` : 'Buscar'}
-                aria-pressed={Boolean(query)}
-                onClick={() => setBusquedaAbierta(true)}
-              >
-                <Search />
-              </button>
-            </>
-          )}
-        </div>
-      </header>
-
-      <main className="shell__body">
+      <main className="contenido">
         {offline && (
           <div className="note note--warn">
             <WifiOff aria-hidden />
@@ -559,17 +702,6 @@ export function App() {
         {games.length > 0 && (
           <>
             <div className="toolbar">
-              {/* En escritorio el buscador está aquí; en móvil, tras la lupa de arriba. */}
-              <div className="field field--grow toolbar__buscar">
-                <Search aria-hidden />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Buscar en tu estantería…"
-                  aria-label="Buscar en tu estantería"
-                />
-              </div>
-
               {vista === 'estanteria' && (
                 <div className="segmented segmented--sm" role="group" aria-label="Agrupar la estantería">
                   <button
@@ -727,8 +859,8 @@ export function App() {
             </div>
             <h2>Tu estantería está vacía</h2>
             <p>
-              Dale al botón azul de abajo para añadir el primer juego que te hayas pasado. Se busca por nombre, se
-              queda con su carátula y lo colocas en su año y su consola.
+              Añade el primer juego que te hayas pasado: se busca por nombre, se queda con su carátula y lo colocas
+              en su año y su consola.
             </p>
             <button type="button" className="btn btn--primary" onClick={() => setOverlay('add')}>
               Añadir mi primer juego
@@ -927,6 +1059,7 @@ export function App() {
             );
           })}
       </main>
+      </div>
 
       {arribaVisible && vista === 'estanteria' && (
         <button
@@ -939,57 +1072,39 @@ export function App() {
         </button>
       )}
 
-      <nav className="dock" aria-label="Acciones principales">
-        {/* Los laterales van agrupados para que el botón de añadir quede en el
-            centro exacto aunque a cada lado haya un número distinto. */}
-        <div className="dock__grupo dock__grupo--izq">
-          <button
-            type="button"
-            className="dock__side"
-            onClick={() => setOverlay('caza')}
-            title="Cazador de platinos: lo que te falta por poco"
-            aria-label="Cazador de platinos"
-            aria-pressed={overlay === 'caza'}
-          >
-            <Trophy />
-          </button>
-          <button
-            type="button"
-            className="dock__side"
-            onClick={() => setOverlay('stats')}
-            title="Tus números"
-            aria-label="Tus números"
-            aria-pressed={overlay === 'stats'}
-          >
-            <ChartColumn />
-          </button>
-        </div>
-
-        <button type="button" className="dock__main" onClick={() => setOverlay('add')} title="Añadir un juego" aria-label="Añadir un juego">
-          <Plus />
+      {/* Móvil y tableta: pestañas abajo, al alcance del pulgar. */}
+      <nav className="tabbar" aria-label="Navegación">
+        <button
+          type="button"
+          className="tab"
+          aria-current={vista === 'estanteria' && !overlay ? 'page' : undefined}
+          onClick={() => cambiarVista('estanteria')}
+        >
+          <LibraryBig aria-hidden />
+          <span>Estantería</span>
         </button>
-
-        <div className="dock__grupo dock__grupo--der">
-          <button
-            type="button"
-            className="dock__side"
-            onClick={() => setTheme(theme === 'wii' ? 'steam' : 'wii')}
-            title={theme === 'wii' ? 'Cambiar al tema Steam' : 'Cambiar al tema Wii'}
-            aria-label={theme === 'wii' ? 'Cambiar al tema Steam' : 'Cambiar al tema Wii'}
-          >
-            {theme === 'wii' ? <Moon /> : <Sun />}
-          </button>
-          <button
-            type="button"
-            className="dock__side"
-            onClick={() => setOverlay('settings')}
-            title="Ajustes"
-            aria-label="Ajustes"
-            aria-pressed={overlay === 'settings'}
-          >
-            <Settings />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="tab"
+          aria-current={vista === 'pendientes' && !overlay ? 'page' : undefined}
+          onClick={() => cambiarVista('pendientes')}
+        >
+          <Bookmark aria-hidden />
+          <span>Pendientes</span>
+        </button>
+        <button type="button" className="tab tab--anadir" onClick={() => setOverlay('add')} aria-label="Añadir un juego">
+          <span className="tab__burbuja">
+            <Plus aria-hidden />
+          </span>
+        </button>
+        <button type="button" className="tab" aria-pressed={overlay === 'caza'} onClick={() => setOverlay('caza')}>
+          <Trophy aria-hidden />
+          <span>Cazador</span>
+        </button>
+        <button type="button" className="tab" aria-pressed={overlay === 'stats'} onClick={() => setOverlay('stats')}>
+          <ChartColumn aria-hidden />
+          <span>Números</span>
+        </button>
       </nav>
 
       {overlay === 'add' && (
@@ -1010,6 +1125,8 @@ export function App() {
 
       {overlay === 'settings' && (
         <SettingsSheet
+          tema={tema}
+          onTema={setTema}
           onClose={() => setOverlay(null)}
           onSaved={() => void refresh()}
           onLoggedOut={() => {

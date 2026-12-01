@@ -20,8 +20,8 @@ const svg = readFileSync(path.join(ICONS, 'icon.svg'), 'utf8');
 const VARIANTS = [
   { name: 'icon-192.png', size: 192, padding: 0, background: 'transparent' },
   { name: 'icon-512.png', size: 512, padding: 0, background: 'transparent' },
-  { name: 'maskable-192.png', size: 192, padding: 0.14, background: '#17a9e8' },
-  { name: 'maskable-512.png', size: 512, padding: 0.14, background: '#17a9e8' },
+  { name: 'maskable-192.png', size: 192, padding: 0.14, background: '#4f46e5' },
+  { name: 'maskable-512.png', size: 512, padding: 0.14, background: '#4f46e5' },
 ];
 
 // En algunos entornos Chromium está en otro sitio; PLAYWRIGHT_CHROMIUM_PATH lo resuelve.
