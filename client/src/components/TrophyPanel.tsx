@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
-import { formatShortDate, SOURCE_LABEL } from '../lib/format';
+import { esPlatino, formatShortDate, SOURCE_LABEL } from '../lib/format';
 import type { GameDetail, ProviderStatus, PsnMatch, RaMatch, Trophy, TrophyTier, Version } from '../lib/types';
 import type { Notify } from './Toasts';
 
@@ -155,10 +155,16 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
               {stats.totalPoints ? ` · ${stats.points}/${stats.totalPoints} puntos` : ''}
             </div>
           </div>
-          {complete && (
+          {esPlatino(stats, version.trophySource) ? (
             <span className="pill pill--gold">
-              <Award aria-hidden /> Completado
+              <TrophyIcon aria-hidden /> Platino
             </span>
+          ) : (
+            complete && (
+              <span className="pill pill--gold">
+                <Award aria-hidden /> Completado
+              </span>
+            )
           )}
         </div>
       )}

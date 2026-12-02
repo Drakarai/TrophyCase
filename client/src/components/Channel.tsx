@@ -1,6 +1,7 @@
 import { Repeat2, Star, Trophy } from 'lucide-react';
 import { usePulsacionLarga } from '../lib/gestos';
 import type { Game, Platform, TrophyStats } from '../lib/types';
+import { esPlatino } from '../lib/format';
 import { Stars } from './StarRating';
 
 interface Props {
@@ -41,6 +42,7 @@ export function Channel({
 }: Props) {
   const trophyStats = stats ?? game.trophyStats;
   const complete = trophyStats.total > 0 && trophyStats.unlocked === trophyStats.total;
+  const version = game.versions.find((v) => v.platform === platform?.slug);
   const larga = usePulsacionLarga(onQuickActions ? () => onQuickActions(game) : undefined);
 
   return (
@@ -73,7 +75,11 @@ export function Channel({
             </span>
           )}
           {veces > 1 && <span className="pill">{vez}.ª vez</span>}
-          {complete && <span className="pill pill--gold">100%</span>}
+          {esPlatino(trophyStats, version?.trophySource) ? (
+            <span className="pill pill--gold">Platino</span>
+          ) : (
+            complete && <span className="pill pill--gold">100%</span>
+          )}
           {game.favorite && (
             <span className="pill pill--gold" title="Favorito" aria-label="Favorito">
               <Star aria-hidden fill="currentColor" />

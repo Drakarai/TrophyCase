@@ -671,6 +671,11 @@ libraryRouter.post('/games/trophies/sync-all', async (_req, res, next) => {
     const cambiados = [];
     const avisos = [];
 
+    // Lo primero, los tipos de trofeo que se perdieron antes de que se
+    // guardaran: al final se quedaba sin tiempo en la nube (Vercel corta a los
+    // 30 s) y los platinos de antes nunca llegaban a recuperarse.
+    await rellenarTipos(todos).catch((err) => avisos.push(`Tipos de trofeo: ${err.message}`));
+
     for (let i = 0; i < candidatos.length; i += SYNC_EN_PARALELO) {
       const tanda = candidatos.slice(i, i + SYNC_EN_PARALELO);
       const resultados = await Promise.all(
@@ -690,9 +695,6 @@ libraryRouter.post('/games/trophies/sync-all', async (_req, res, next) => {
         cambiados.push({ id: resultado.game.id, title: resultado.game.title, nuevos: resultado.changed });
       }
     }
-
-    // Los tipos de trofeo que se perdieron antes de que se guardaran.
-    await rellenarTipos(todos).catch((err) => avisos.push(`Tipos de trofeo: ${err.message}`));
 
     // Las horas van de una vez para toda la biblioteca: Steam las da todas en
     // una sola llamada y PlayStation en unas pocas.

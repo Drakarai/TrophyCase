@@ -257,9 +257,9 @@ export const minutosDe = (game: Game): number =>
 // --- platinos y juegos completados -------------------------------------------
 
 /**
- * Cómo se llama completar un juego en cada sitio: PlayStation da platino (y
- * los juegos pequeños, que no tienen, se quedan en el 100 %), Steam no tiene
- * nada parecido y RetroAchievements lo llama «dominado».
+ * Cómo se llama completar un juego en cada sitio: en PlayStation es el
+ * platino, Steam no tiene nada parecido (se queda en el 100 %) y
+ * RetroAchievements lo llama «dominado».
  */
 export type TipoLogro = 'platino' | 'cien' | 'dominado';
 
@@ -289,9 +289,19 @@ export function logrosDe(games: Game[]): Logro[] {
   for (const game of games) {
     for (const version of game.versions) {
       const s = version.trophyStats;
-      if (s.platinum?.earned) {
-        logros.push({ game, version, tipo: 'platino', fecha: s.platinum.at, rareza: s.platinum.rarity });
-      } else if (s.completedAt || (s.total > 0 && s.unlocked === s.total)) {
+      const completo = s.total > 0 && s.unlocked === s.total;
+      if (esPlatino(s, version.trophySource)) {
+        // Todo lo de PlayStation completado es un platino, sepa o no la app
+        // cuál de sus trofeos lo es: los guardados antes de que se guardara el
+        // tipo no lo saben, y salían como «100 %» en vez de como platino.
+        logros.push({
+          game,
+          version,
+          tipo: 'platino',
+          fecha: s.platinum?.at ?? s.completedAt,
+          rareza: s.platinum?.rarity ?? null,
+        });
+      } else if (completo) {
         const tipo: TipoLogro = s.sources.includes('retroachievements') ? 'dominado' : 'cien';
         logros.push({ game, version, tipo, fecha: s.completedAt, rareza: null });
       }
@@ -319,4 +329,15 @@ export function haceCuanto(iso: string | null): string {
     if (Math.abs(segundos) < limite) return rtf.format(-Math.round(segundos / divisores[unidad]), unidad);
   }
   return rtf.format(-Math.round(segundos / (86400 * 365)), 'year');
+}
+
+/**
+ * ¿Es esto un platino? Lo es si se conoce su trofeo de platino y lo tienes, o
+ * si es de PlayStation y lo tienes todo (lo guardado antes de que se guardara
+ * el tipo de trofeo no sabe cuál es el platino).
+ */
+export function esPlatino(stats: TrophyStats, trophySource?: string): boolean {
+  if (stats.platinum?.earned) return true;
+  const completo = stats.total > 0 && stats.unlocked === stats.total;
+  return completo && (trophySource === 'playstation' || stats.sources.includes('playstation'));
 }
