@@ -1,31 +1,50 @@
-# 🏆 TrophyCase
+<p align="center">
+  <img src="client/public/icons/icon.svg" width="88" height="88" alt="">
+</p>
 
-Un diario personal de los juegos que te has pasado: por año, por consola, con tu
-nota, tu opinión y su lista de trofeos.
+<h1 align="center">TrophyCase</h1>
 
-Funciona como **app instalable en PC y en Android** (es una PWA) contra un
-servidor propio en la nube, así que la misma biblioteca la tienes en los dos
-sitios. También se puede ejecutar entera en tu ordenador si prefieres.
+<p align="center">
+  Tu diario de los juegos que te has pasado: por año y por consola, con tu nota,<br>
+  tu opinión, tus trofeos, tus platinos y tus horas.
+</p>
 
-El diseño es el de una biblioteca moderna y sobria: fondos neutros para que el
-color lo pongan las carátulas, un único acento índigo y la tipografía Inter. En
-el ordenador la navegación va en una **barra lateral**; en el móvil y la
-tableta, en **pestañas abajo**, al alcance del pulgar. Tiene **tema claro y
-oscuro** (o el que use tu sistema), y se elige en Ajustes → Apariencia.
+<p align="center">
+  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FDrakarai%2FTrophyCase&env=TURSO_DATABASE_URL%2CTURSO_AUTH_TOKEN&envDescription=La%20URL%20%28libsql%3A%2F%2F%E2%80%A6%29%20y%20el%20token%20de%20tu%20base%20de%20datos%20de%20Turso&envLink=https%3A%2F%2Fgithub.com%2FDrakarai%2FTrophyCase%231-la-base-de-datos-turso&project-name=trophycase&repository-name=trophycase"><img src="https://vercel.com/button" alt="Deploy with Vercel"></a>
+</p>
 
-Por dentro sigue unas pocas reglas para que todo se vea de una pieza: un solo
-color de acento (el dorado queda para favoritos, platinos y 100 %), el color de
-cada consola sólo como un punto, radios pequeños y constantes, e iconos de
-trazo ([Lucide](https://lucide.dev)) en vez de emojis. La tipografía va dentro
-de la app, así que se ve igual sin conexión. Todo está en
-`client/src/styles/theme.css`.
+![El inicio de TrophyCase en el ordenador](docs/capturas/inicio.png)
 
-En el ordenador hay atajos de teclado: <kbd>Ctrl</kbd>+<kbd>K</kbd> abre una
-paleta para saltar a cualquier juego, pantalla o acción escribiendo;
-<kbd>/</kbd> lleva al buscador, <kbd>N</kbd> añade un juego y las flechas se
-mueven por las carátulas.
+![TrophyCase en el móvil: inicio, estantería y ficha de un juego](docs/capturas/movil.png)
 
----
+<details>
+<summary><b>Más capturas</b></summary>
+
+![La estantería, en tema oscuro](docs/capturas/estanteria.png)
+
+![La ficha de un juego](docs/capturas/ficha.png)
+
+![La vitrina de platinos](docs/capturas/vitrina.png)
+
+*Las carátulas de las capturas son de prueba; en tu app salen las de verdad, de SteamGridDB.*
+
+</details>
+
+## Cada uno tiene la suya
+
+TrophyCase no es un servicio con cuentas en el que te registras: es una app que
+**montas tú** en tu propia cuenta gratuita de Vercel, con tu propia base de
+datos. Eso quiere decir que:
+
+- **tus datos y tus claves sólo están en tu base de datos.** Nadie más los ve,
+  tampoco quien hizo la app;
+- **no pagas nada:** los planes gratuitos de Vercel y Turso sobran para una
+  biblioteca personal;
+- **es tuya:** funciona como app instalable en el móvil y en el ordenador (es una
+  PWA), con la misma biblioteca en los dos y también sin conexión.
+
+Se monta en unos quince minutos y sin escribir comandos: los pasos están en
+**[Tener la tuya](#tener-la-tuya)**.
 
 ## Qué hace
 
@@ -140,40 +159,36 @@ mueven por las carátulas.
   cobertura. Para añadir o cambiar cosas sí hace falta red.
 - **Copia de seguridad**: exportar e importar toda la biblioteca en un JSON.
 
----
+El diseño es el de una biblioteca moderna y sobria: fondos neutros para que el
+color lo pongan las carátulas, un único acento índigo y la tipografía Inter. En
+el ordenador la navegación va en una **barra lateral**; en el móvil y la
+tableta, en **pestañas abajo**, al alcance del pulgar. Tiene **tema claro y
+oscuro** (o el que use tu sistema), y se elige en Ajustes → Apariencia.
 
-## Probarlo en tu ordenador
+Por dentro sigue unas pocas reglas para que todo se vea de una pieza: un solo
+color de acento (el dorado queda para favoritos, platinos y 100 %), el color de
+cada consola sólo como un punto, radios pequeños y constantes, e iconos de
+trazo ([Lucide](https://lucide.dev)) en vez de emojis. La tipografía va dentro
+de la app, así que se ve igual sin conexión. Todo está en
+`client/src/styles/theme.css`.
 
-**Esto es opcional.** Si sólo quieres usar la app, salta al apartado siguiente:
-el despliegue en la nube no necesita terminal. Esto es para trastear con el
-código en local.
-
-Necesitas [Node.js](https://nodejs.org) 20 o superior.
-
-```bash
-npm install
-npm run build     # compila la interfaz
-npm start         # arranca en http://localhost:5178
-```
-
-La primera vez te pide crear una contraseña. Los datos van a un fichero SQLite
-en `data/trophycase.db`.
-
-Para desarrollar, con recarga en caliente:
-
-```bash
-npm run dev       # API en :5178, interfaz en http://localhost:5173
-```
+En el ordenador hay atajos de teclado: <kbd>Ctrl</kbd>+<kbd>K</kbd> abre una
+paleta para saltar a cualquier juego, pantalla o acción escribiendo;
+<kbd>/</kbd> lleva al buscador, <kbd>N</kbd> añade un juego y las flechas se
+mueven por las carátulas.
 
 ---
 
-## Ponerlo en la nube (gratis)
+## Tener la tuya
 
-Todo esto se hace **desde el navegador, sin escribir un solo comando**. Dos
-servicios, los dos con plan gratuito y sin tarjeta: **Turso** guarda los datos y
-**Vercel** aloja la app.
+Todo se hace **desde el navegador, sin escribir un solo comando**, y tarda unos
+quince minutos (la mayor parte, esperar a que compile). Necesitas:
 
-Tardarás unos quince minutos, y la mayor parte es esperar a que compile.
+- una cuenta de **GitHub** (con ella entras también en los otros dos);
+- **Turso**, que guarda tus datos, y **Vercel**, que aloja la app. Los dos son
+  gratis y no piden tarjeta;
+- una clave de **SteamGridDB**, también gratis, para buscar juegos y traer sus
+  carátulas.
 
 ### 1. La base de datos (Turso)
 
@@ -193,10 +208,28 @@ primera vez que arranca.
 
 ### 2. Desplegar (Vercel)
 
-1. Entra en [vercel.com](https://vercel.com) con **Continue with GitHub**.
-2. **Add New → Project**, busca el repositorio `TrophyCase` y dale a **Import**.
-3. No toques nada de la compilación: ya viene resuelto en `vercel.json`.
-4. Abre **Environment Variables** y añade estas dos, una a una (el nombre a la
+Hay dos formas. Elige una.
+
+**Opción A: el botón (la más fácil).**
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FDrakarai%2FTrophyCase&env=TURSO_DATABASE_URL%2CTURSO_AUTH_TOKEN&envDescription=La%20URL%20%28libsql%3A%2F%2F%E2%80%A6%29%20y%20el%20token%20de%20tu%20base%20de%20datos%20de%20Turso&envLink=https%3A%2F%2Fgithub.com%2FDrakarai%2FTrophyCase%231-la-base-de-datos-turso&project-name=trophycase&repository-name=trophycase)
+
+1. Pulsa el botón y entra en Vercel con **Continue with GitHub**.
+2. Vercel crea una copia del código en tu GitHub (ponle el nombre que quieras)
+   y te pide dos valores: pega ahí la **URL** y el **token** de Turso del paso 1.
+3. **Deploy**, y espera el minuto y pico que tarda en compilar.
+
+Tu copia queda independiente de este repositorio: funciona igual, pero no
+recibirás mis mejoras con un clic (más abajo se explica cómo traerlas).
+
+**Opción B: con un *fork* (para recibir las mejoras con un clic).**
+
+1. Arriba en esta página de GitHub, **Fork → Create fork**. Es una copia en tu
+   cuenta que sigue enlazada a esta.
+2. Entra en [vercel.com](https://vercel.com) con **Continue with GitHub**.
+3. **Add New → Project**, busca tu fork de `TrophyCase` y dale a **Import**.
+4. No toques nada de la compilación: ya viene resuelto en `vercel.json`.
+5. Abre **Environment Variables** y añade estas dos, una a una (el nombre a la
    izquierda, el valor a la derecha):
 
    | Name | Value |
@@ -205,11 +238,10 @@ primera vez que arranca.
    | `TURSO_AUTH_TOKEN` | el token largo del paso 1 |
 
    Son las únicas que hacen falta aquí. Las claves de API van dentro de la app.
-5. **Deploy**, y espera al minuto y pico que tarda en compilar.
+6. **Deploy**, y espera a que compile.
 
-Al terminar tendrás una dirección tipo `trophycase-xxxx.vercel.app`.
-
-A partir de aquí, **cada cambio que se suba al repositorio se despliega solo**.
+Con cualquiera de las dos tendrás una dirección tipo `trophycase-xxxx.vercel.app`,
+y a partir de ahí **cada cambio que entre en tu copia se despliega solo**.
 
 ### 3. Primer arranque
 
@@ -217,7 +249,7 @@ Abre esa dirección. Te pedirá crear una contraseña: **hazlo enseguida**, porq
 hasta ese momento la app está en internet sin dueño y la pondría la primera
 persona que entrase.
 
-Ya dentro, ve a **⚙ Ajustes** y pega la clave de SteamGridDB, que es la que
+Ya dentro, ve a **Ajustes** y pega la clave de SteamGridDB, que es la que
 busca los juegos y trae las carátulas:
 
 1. Entra en [steamgriddb.com](https://www.steamgriddb.com) y crea cuenta (vale
@@ -227,7 +259,7 @@ busca los juegos y trae las carátulas:
 3. Pégala en Ajustes y dale a **Probar conexión** para confirmar que funciona.
 4. Guarda.
 
-Las demás claves (Steam, RetroAchievements, IGDB) son opcionales y se meten en
+Las demás claves (Steam, PlayStation, RetroAchievements, IGDB) son opcionales y se meten en
 esa misma pantalla cuando quieras. Están explicadas más abajo.
 
 ### 4. Instalarla como app
@@ -245,21 +277,38 @@ esa misma pantalla cuando quieras. Están explicadas más abajo.
   *Settings → Environment Variables*, y vuelve a desplegar desde
   *Deployments → … → Redeploy*.
 - **La app carga pero no encuentra juegos al buscar**: falta la clave de
-  SteamGridDB o está mal. Compruébala en ⚙ Ajustes, que tiene un botón de
+  SteamGridDB o está mal. Compruébala en Ajustes, que tiene un botón de
   *Probar conexión*.
 - **Se te olvidó la contraseña**: no hay forma de recuperarla. Borra la fila de
   la tabla `users` desde el panel de Turso y la app te dejará crearla otra vez.
   Tus juegos no se tocan.
 
+### Recibir las mejoras
+
+Tu app no se actualiza sola cuando yo cambio algo aquí: es tu copia.
+
+- **Si la montaste con un fork (opción B):** entra en tu fork en GitHub y pulsa
+  **Sync fork → Update branch**. Vercel lo despliega solo en un par de minutos.
+- **Si la montaste con el botón (opción A):** haz un fork de este repositorio e
+  impórtalo en Vercel como un proyecto nuevo **con las mismas dos variables de
+  Turso**. Al ser la misma base de datos, entras con tu contraseña de siempre y
+  está todo. Luego puedes borrar el proyecto viejo de Vercel.
+
+La base de datos se pone al día sola al arrancar la versión nueva y tus juegos
+no se tocan. Aun así, antes de actualizar no está de más descargar una copia de
+seguridad desde **Ajustes → Copia de seguridad → Exportar**.
+
 ### Traerte una biblioteca que ya tuvieras
 
-Si venías de la versión que guardaba en `data/library.json`: en la app, **⚙
-Ajustes → Importar biblioteca**, y le das ese fichero. También hay un script
+Si venías de la versión que guardaba en `data/library.json`: en la app, **Ajustes → Copia de seguridad → Importar**, y le das ese fichero. También hay un script
 (`npm run migrate:json`) si prefieres la terminal.
+
+---
 
 ## Claves de API
 
-Se meten desde **⚙ Ajustes** dentro de la app (hay un botón «Probar conexión» en
+Cada uno usa las suyas, y sólo se guardan en tu base de datos. Se meten desde
+**Ajustes** dentro de la app (hay un botón «Probar conexión» en
 cada una) o como variables de entorno.
 
 | Servicio | ¿Hace falta? | Para qué | Dónde se saca |
@@ -295,6 +344,22 @@ consola por consola. Por eso al enlazar un juego se busca únicamente en la
 consola que le hayas asignado; el catálogo de esa consola se descarga una vez y
 se cachea un día.
 
+> **Antes de usar PlayStation, lee esto.**
+>
+> - Sony **no tiene una API pública** de trofeos. TrophyCase usa la misma que
+>   su app móvil, como PSNProfiles y compañía. Es la forma habitual de hacerlo,
+>   pero no está permitida oficialmente, Sony la puede cambiar o cortar cuando
+>   quiera, y la usas bajo tu responsabilidad.
+> - El **NPSSO no es una clave de API: es tu sesión de PlayStation**. Quien lo
+>   tenga puede entrar en tu cuenta como si fueras tú hasta que caduque. Pégalo
+>   **sólo en tu propia copia** de TrophyCase, nunca en la de otra persona: el
+>   dueño de una copia puede leer lo que se guarda en su base de datos.
+> - Si crees que se ha filtrado, cierra la sesión en todos los dispositivos
+>   desde la configuración de seguridad de tu cuenta de PlayStation y deja de
+>   valer.
+>
+> Todo lo demás de la app funciona igual sin PlayStation.
+
 **Sobre PlayStation:** Sony **no tiene una API pública** de trofeos. Esto usa los
 mismos endpoints que su aplicación móvil, que es lo que hacen también PSNProfiles
 y compañía. En la práctica eso significa dos cosas:
@@ -321,10 +386,35 @@ desbloqueados, tu perfil debe tener «Detalles del juego» en público.
 
 ---
 
+## Probarlo en tu ordenador
+
+**Esto es opcional** y es para quien quiera trastear con el código. Si sólo
+quieres usar la app, sigue [Tener la tuya](#tener-la-tuya), que no necesita
+terminal.
+
+Necesitas [Node.js](https://nodejs.org) 20 o superior.
+
+```bash
+npm install
+npm run build     # compila la interfaz
+npm start         # arranca en http://localhost:5178
+```
+
+La primera vez te pide crear una contraseña. Los datos van a un fichero SQLite
+en `data/trophycase.db`.
+
+Para desarrollar, con recarga en caliente:
+
+```bash
+npm run dev       # API en :5178, interfaz en http://localhost:5173
+```
+
+---
+
 ## Cómo está montado
 
 ```
-api/[...path].js        punto de entrada en Vercel (monta la misma app Express)
+api/server.js           punto de entrada en Vercel (monta la misma app Express)
 server/
   app.js                fábrica de la aplicación, compartida por local y nube
   index.js              arranque local, con los estáticos servidos por Express
@@ -338,7 +428,7 @@ server/
   routes/               auth · library · discover · settings
 client/
   public/               manifiesto de la PWA, service worker e iconos
-  src/components/       canal, estrellas, asistente, ficha, trofeos, ajustes
+  src/components/       inicio, estantería, ficha, trofeos, vitrina, ajustes…
   src/styles/theme.css  los temas claro y oscuro como variables CSS
 scripts/                generación de iconos e importación de la versión antigua
 ```
@@ -355,3 +445,16 @@ servidor, y es él quien llama a cada servicio.
 - Sesión en cookie `HttpOnly` firmada con HMAC, válida 60 días.
 - Ocho intentos fallidos bloquean el acceso 15 minutos.
 - Todo `/api` salvo entrar y comprobar estado exige sesión.
+
+---
+
+## Licencia y avisos
+
+El código es libre bajo la [licencia MIT](LICENSE): puedes usarlo, cambiarlo y
+compartirlo.
+
+TrophyCase es un proyecto personal sin relación con Sony Interactive
+Entertainment, Valve, Nintendo, Microsoft, SteamGridDB, RetroAchievements,
+Twitch ni IGDB. Sus nombres y marcas son de sus dueños. Las imágenes de los
+juegos vienen de SteamGridDB y son de quienes las subieron; la app sólo enlaza a
+ellas.

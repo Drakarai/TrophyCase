@@ -47,7 +47,12 @@ export function Inicio({
   const anio = new Date().getFullYear();
   const jugando = games.filter((g) => g.status === 'playing' || g.replayingOn);
   const pasados = games.filter((g) => g.status === 'beaten');
-  const esteAnio = pasados.filter((g) => g.year === anio || g.replays.some((r) => r.year === anio)).length;
+  // Cada vez que te lo pasaste cuenta, como en la estantería y en el objetivo:
+  // con dos cuentas distintas en la misma pantalla no cuadraba nada.
+  const esteAnio = pasados.reduce(
+    (cuenta, g) => cuenta + (g.year === anio ? 1 : 0) + g.replays.filter((r) => r.year === anio).length,
+    0,
+  );
   const logros = useMemo(() => logrosDe(games), [games]);
   const platinos = logros.filter((l) => l.tipo === 'platino').length;
   const minutos = games.reduce((suma, g) => suma + minutosDe(g), 0);

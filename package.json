@@ -2,8 +2,9 @@
   "name": "trophycase",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
-  "description": "Diario personal de juegos pasados: por año, por consola, con notas, reseñas y trofeos (Steam / RetroAchievements) e imágenes de SteamGridDB.",
+  "description": "Diario personal de juegos pasados: por año y por consola, con notas, reseñas, trofeos y platinos (Steam, PlayStation y RetroAchievements), horas jugadas e imágenes de SteamGridDB.",
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "node --watch server/index.js",
