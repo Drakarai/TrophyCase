@@ -142,9 +142,10 @@ libraryRouter.delete('/games/:id', async (req, res, next) => {
  * ¿Sigue existiendo esta imagen? En SteamGridDB los autores pueden borrar o
  * sustituir sus imágenes, y entonces la dirección guardada deja de valer.
  *
- * Sólo se da por muerta con una respuesta clara (404, 410 o 403, que es lo que
- * devuelve su almacén cuando el fichero ya no está). Un error de red o un
- * tiempo agotado no dicen nada: mejor no tocar una imagen que quizá funciona.
+ * Sólo se da por muerta con una respuesta clara: 404 o 410. Un 403 no vale
+ * (puede ser un cortafuegos que bloquea peticiones de servidores, y entonces
+ * se cambiarían carátulas buenas), y un error de red o un tiempo agotado
+ * tampoco dicen nada: mejor no tocar una imagen que quizá funciona.
  *
  * @param {string} url
  * @returns {Promise<boolean>} true si está muerta seguro
@@ -154,7 +155,12 @@ async function imagenMuerta(url) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      return await fetch(url, { method, headers, signal: controller.signal, redirect: 'follow' });
+      return await fetch(url, {
+        method,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; TrophyCase)', Accept: 'image/*', ...headers },
+        signal: controller.signal,
+        redirect: 'follow',
+      });
     } finally {
       clearTimeout(timer);
     }
@@ -163,7 +169,7 @@ async function imagenMuerta(url) {
     let r = await probar('HEAD');
     // Hay servidores que no aceptan HEAD: se pide sólo el primer byte.
     if (r.status === 405 || r.status === 501) r = await probar('GET', { Range: 'bytes=0-0' });
-    return [403, 404, 410].includes(r.status);
+    return r.status === 404 || r.status === 410;
   } catch {
     return false;
   }
