@@ -95,6 +95,15 @@ export const api = {
   updateGame: (id: string, patch: Record<string, unknown>) =>
     request<{ game: GameDetail }>(`/games/${id}`, { method: 'PATCH', body: json(patch) }).then((r) => r.game),
   deleteGame: (id: string) => request<void>(`/games/${id}`, { method: 'DELETE' }),
+  /** Revisa las imágenes de un juego y cambia las que ya no existen. */
+  repararImagenes: (id: string) =>
+    request<{ game: GameDetail; arregladas: number }>(`/games/${id}/art/reparar`, { method: 'POST' }),
+  /** Lo mismo para toda la biblioteca, por tandas: se repite con `siguiente` hasta que `quedan` sea 0. */
+  repararTodasLasImagenes: (desde = 0) =>
+    request<{ revisados: number; siguiente: number; quedan: number; arregladas: number; juegos: string[] }>(
+      '/games/art/reparar',
+      { method: 'POST', body: json({ desde }) },
+    ),
   /**
    * Cambia el nombre o las imágenes de una de las veces que te lo pasaste:
    * `indice` es su posición en `replays`, o `null` para la primera. Lo que no

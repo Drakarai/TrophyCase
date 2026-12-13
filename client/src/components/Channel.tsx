@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Repeat2, Star, Trophy } from 'lucide-react';
 import { usePulsacionLarga } from '../lib/gestos';
 import type { Game, Platform, TrophyStats } from '../lib/types';
@@ -26,6 +27,8 @@ interface Props {
   rejugando?: boolean;
   /** El nombre e imágenes de esta vez, si son propios (los recopilatorios). */
   apariencia?: Apariencia;
+  /** Avisa de que la carátula no ha cargado, para intentar repararla. */
+  onImagenRota?: (game: Game) => void;
 }
 
 /**
@@ -43,7 +46,10 @@ export function Channel({
   stats,
   rejugando,
   apariencia,
+  onImagenRota,
 }: Props) {
+  // La dirección que falló: si cambia (porque se ha reparado), se vuelve a probar.
+  const [rota, setRota] = useState<string | null>(null);
   const titulo = apariencia?.titulo ?? game.title;
   const grid = apariencia ? apariencia.grid : game.art.grid;
   const miniatura = apariencia ? apariencia.gridThumb : (game.art.gridThumb ?? game.art.grid);
@@ -65,11 +71,21 @@ export function Channel({
       }}
     >
       <div className="channel__screen">
-        {grid ? (
+        {grid && rota !== (miniatura ?? grid) ? (
           // La miniatura, no la carátula entera: aquí mide 140 px de ancho y la
           // grande son 600×900. Los juegos de antes de que se guardaran las
           // miniaturas siguen tirando de la grande.
-          <img src={miniatura ?? grid} alt="" loading="lazy" decoding="async" />
+          <img
+            src={miniatura ?? grid}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => {
+              // En vez del icono de imagen rota, el nombre; y se pide arreglarla.
+              setRota(miniatura ?? grid);
+              onImagenRota?.(game);
+            }}
+          />
         ) : (
           <span className="channel__fallback">{titulo}</span>
         )}

@@ -136,6 +136,150 @@ libraryRouter.delete('/games/:id', async (req, res, next) => {
   }
 });
 
+// --- Imágenes rotas ----------------------------------------------------------
+
+/**
+ * ¿Sigue existiendo esta imagen? En SteamGridDB los autores pueden borrar o
+ * sustituir sus imágenes, y entonces la dirección guardada deja de valer.
+ *
+ * Sólo se da por muerta con una respuesta clara (404, 410 o 403, que es lo que
+ * devuelve su almacén cuando el fichero ya no está). Un error de red o un
+ * tiempo agotado no dicen nada: mejor no tocar una imagen que quizá funciona.
+ *
+ * @param {string} url
+ * @returns {Promise<boolean>} true si está muerta seguro
+ */
+async function imagenMuerta(url) {
+  const probar = async (method, headers = {}) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      return await fetch(url, { method, headers, signal: controller.signal, redirect: 'follow' });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  try {
+    let r = await probar('HEAD');
+    // Hay servidores que no aceptan HEAD: se pide sólo el primer byte.
+    if (r.status === 405 || r.status === 501) r = await probar('GET', { Range: 'bytes=0-0' });
+    return [403, 404, 410].includes(r.status);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Busca otra imagen del mismo tipo en SteamGridDB para sustituir una muerta.
+ * @param {number|null} sgdbId @param {'grid'|'hero'|'logo'|'icon'} tipo @param {string} muerta
+ */
+async function sustituta(sgdbId, tipo, muerta) {
+  if (!sgdbId) return null;
+  const imagenes = await sgdb.getArt(sgdbId, tipo).catch(() => []);
+  return imagenes.find((img) => img.url !== muerta) ?? null;
+}
+
+/**
+ * Revisa las imágenes de un juego —las suyas y las propias de cada vez que te
+ * lo pasaste— y cambia las que ya no existen por otras del mismo juego. Si no
+ * hay con qué sustituirlas, se quitan: mejor el nombre que una imagen rota.
+ *
+ * @param {any} game ya hidratado
+ * @returns {Promise<number>} cuántas se han arreglado
+ */
+async function repararImagenes(game) {
+  /** @type {Array<{art: any, sgdbId: number|null, ruta: any[]}>} */
+  const juegos = [
+    { art: game.art, sgdbId: game.sources.steamgriddbId, ruta: [] },
+    ...(game.aspectoPrimera ? [{ art: game.aspectoPrimera.art, sgdbId: game.aspectoPrimera.sgdbId ?? game.sources.steamgriddbId, ruta: ['primera'] }] : []),
+    ...game.replays
+      .map((r, i) => (r.aspecto ? { art: r.aspecto.art, sgdbId: r.aspecto.sgdbId ?? game.sources.steamgriddbId, ruta: ['replay', i] } : null))
+      .filter(Boolean),
+  ];
+
+  /** @type {Array<{ruta: any[], cambios: Record<string, string|null>}>} */
+  const parches = [];
+  for (const { art, sgdbId, ruta } of juegos) {
+    /** @type {Record<string, string|null>} */
+    const cambios = {};
+    const tipos = ['grid', 'hero', 'logo', ...(ruta.length === 0 ? ['icon'] : [])];
+    await Promise.all(
+      tipos.map(async (tipo) => {
+        const url = art?.[tipo];
+        if (!url || !(await imagenMuerta(url))) return;
+        const otra = await sustituta(sgdbId, tipo, url);
+        cambios[tipo] = otra?.url ?? null;
+        if (tipo === 'grid') cambios.gridThumb = otra?.thumb ?? null;
+      }),
+    );
+    // La miniatura puede haber muerto sola, con la carátula grande viva.
+    if (!('grid' in cambios) && art?.gridThumb && art.gridThumb !== art.grid && (await imagenMuerta(art.gridThumb))) {
+      cambios.gridThumb = (sgdbId && (await sgdb.thumbDe(sgdbId, art.grid).catch(() => null))) || art.grid;
+    }
+    if (Object.keys(cambios).length > 0) parches.push({ ruta, cambios });
+  }
+  if (parches.length === 0) return 0;
+
+  let arregladas = 0;
+  await store.updateGame(game.id, (g) => {
+    hydrateGame(g);
+    for (const { ruta, cambios } of parches) {
+      const destino =
+        ruta.length === 0 ? g.art : ruta[0] === 'primera' ? g.aspectoPrimera?.art : g.replays[ruta[1]]?.aspecto?.art;
+      if (!destino) continue;
+      Object.assign(destino, cambios);
+      // La miniatura no cuenta aparte de su carátula.
+      arregladas += Object.keys(cambios).filter((k) => k !== 'gridThumb').length || 1;
+    }
+  });
+  return arregladas;
+}
+
+/** Revisa y arregla las imágenes de un juego. La app lo pide al ver una rota. */
+libraryRouter.post('/games/:id/art/reparar', async (req, res, next) => {
+  try {
+    const game = await store.getGame(req.params.id);
+    if (!game) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
+    hydrateGame(game);
+    const arregladas = await repararImagenes(game);
+    const actualizado = arregladas > 0 ? hydrateGame(await store.getGame(req.params.id)) : game;
+    res.json({ game: { ...summarise(actualizado), trophies: actualizado.trophies }, arregladas });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Revisa las imágenes de toda la biblioteca, por tandas: en la nube cada
+ * petición tiene 30 segundos, y comprobar cientos de imágenes lleva más. La
+ * app va pidiendo tandas con `desde` hasta que `quedan` llega a cero.
+ */
+libraryRouter.post('/games/art/reparar', async (req, res, next) => {
+  try {
+    const desde = Math.max(Number(req.body?.desde) || 0, 0);
+    const todos = (await store.listGames()).map(hydrateGame);
+    const inicio = Date.now();
+    let i = desde;
+    let arregladas = 0;
+    const juegos = [];
+    // Se para antes de los 30 s de Vercel, dejando margen para contestar.
+    while (i < todos.length && Date.now() - inicio < 18_000) {
+      const tanda = todos.slice(i, i + 6);
+      const resultados = await Promise.all(tanda.map((g) => repararImagenes(g).catch(() => 0)));
+      resultados.forEach((n, k) => {
+        if (n > 0) {
+          arregladas += n;
+          juegos.push(tanda[k].title);
+        }
+      });
+      i += tanda.length;
+    }
+    res.json({ revisados: i - desde, siguiente: i, quedan: todos.length - i, arregladas, juegos });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // --- Aspecto de cada partida -----------------------------------------------
 
 /**

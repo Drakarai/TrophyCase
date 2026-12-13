@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Archive, Check, Download, ImageIcon, KeyRound, LogOut, Monitor, Moon, Palette, Sun, Target, Upload, Zap } from 'lucide-react';
+import { Archive, Check, Download, ImageIcon, ImageOff, KeyRound, LogOut, Monitor, Moon, Palette, Sun, Target, Upload, Zap } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import type { SettingsView } from '../lib/types';
 import type { Tema } from '../App';
@@ -133,6 +133,8 @@ export function SettingsSheet({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [miniaturas, setMiniaturas] = useState<'trabajando' | null>(null);
+  // Porcentaje revisado de las imágenes, o `null` si no se está revisando.
+  const [reparando, setReparando] = useState<number | null>(null);
   // Vacío = sin objetivo. Se guarda con el resto al darle a Guardar.
   const [objetivo, setObjetivo] = useState('');
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; message: string }>>({});
@@ -368,6 +370,59 @@ export function SettingsSheet({
                 >
                   {miniaturas === 'trabajando' ? <span className="spinner" /> : <Download aria-hidden />} Traer las que
                   falten
+                </button>
+              </section>
+
+              <section className="card">
+                <h3 className="card__title">
+                  <ImageOff aria-hidden /> Imágenes rotas
+                </h3>
+                <p className="setting__help" style={{ marginBottom: 12 }}>
+                  En SteamGridDB los autores pueden borrar o cambiar sus imágenes, y entonces la que tenías deja de
+                  cargar. Esto revisa todas y cambia las que ya no existen por otras del mismo juego.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={reparando !== null}
+                  onClick={async () => {
+                    setReparando(0);
+                    let desde = 0;
+                    let arregladas = 0;
+                    const juegos: string[] = [];
+                    try {
+                      // Por tandas: en la nube cada petición tiene su límite de tiempo.
+                      for (;;) {
+                        const r = await api.repararTodasLasImagenes(desde);
+                        arregladas += r.arregladas;
+                        juegos.push(...r.juegos);
+                        setReparando(r.siguiente + r.quedan > 0 ? Math.round((r.siguiente / (r.siguiente + r.quedan)) * 100) : 100);
+                        if (r.quedan === 0 || r.revisados === 0) break;
+                        desde = r.siguiente;
+                      }
+                      notify(
+                        arregladas === 0
+                          ? 'Todas las imágenes están bien.'
+                          : `${arregladas} ${arregladas === 1 ? 'imagen arreglada' : 'imágenes arregladas'}: ${juegos.slice(0, 3).join(', ')}${juegos.length > 3 ? ` y ${juegos.length - 3} más` : ''}.`,
+                        'good',
+                      );
+                      if (arregladas > 0) onSaved();
+                    } catch (err) {
+                      notify((err as ApiError).message, 'bad');
+                    } finally {
+                      setReparando(null);
+                    }
+                  }}
+                >
+                  {reparando !== null ? (
+                    <>
+                      <span className="spinner" /> Revisando… {reparando}&nbsp;%
+                    </>
+                  ) : (
+                    <>
+                      <ImageOff aria-hidden /> Revisar imágenes
+                    </>
+                  )}
                 </button>
               </section>
             </div>

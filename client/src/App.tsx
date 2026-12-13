@@ -322,6 +322,22 @@ export function App() {
     if (fichaAbierta) window.history.replaceState(window.history.state, '', fichaAbierta);
   }, [fichaAbierta]);
 
+  // Una carátula que no carga se manda arreglar, una vez por juego y sesión:
+  // el servidor mira si ya no existe en SteamGridDB y pone otra del juego.
+  const yaReparados = useRef<Set<string>>(new Set());
+  const repararImagen = useCallback((game: Game) => {
+    if (yaReparados.current.has(game.id) || !navigator.onLine) return;
+    yaReparados.current.add(game.id);
+    api
+      .repararImagenes(game.id)
+      .then(({ game: arreglado, arregladas }) => {
+        if (arregladas > 0) setGames((actual) => actual.map((g) => (g.id === arreglado.id ? { ...arreglado } : g)));
+      })
+      .catch(() => {
+        /* si no se puede, se queda el nombre en su sitio */
+      });
+  }, []);
+
   /** Un cambio en la ficha se refleja en la estantería sin recargar todo. */
   const applyGame = useCallback((updated: GameDetail) => {
     setOpenGame(updated);
@@ -1150,6 +1166,7 @@ export function App() {
                       platform={platformMap.get(game.platform)}
                       onOpen={openDetail}
                       onQuickActions={setAccionesDe}
+                      onImagenRota={repararImagen}
                       showPlatform
                     />
                   ))}
@@ -1207,6 +1224,7 @@ export function App() {
                   rejugando={Boolean(game.replayingOn)}
                   onOpen={openDetail}
                   onQuickActions={setAccionesDe}
+                  onImagenRota={repararImagen}
                   showPlatform
                 />
               ))}
@@ -1252,6 +1270,7 @@ export function App() {
                               platform={platform}
                               onOpen={openDetail}
                               onQuickActions={setAccionesDe}
+                              onImagenRota={repararImagen}
                               vez={aparicion.vez}
                               veces={aparicion.veces}
                               stats={aparicion.trophyStats}
@@ -1304,6 +1323,7 @@ export function App() {
                             platform={platform}
                             onOpen={openDetail}
                             onQuickActions={setAccionesDe}
+                            onImagenRota={repararImagen}
                             vez={aparicion.vez}
                             veces={aparicion.veces}
                             stats={aparicion.trophyStats}

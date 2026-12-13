@@ -14,7 +14,10 @@
  * falla y te lo dice, que es mejor que fingir que se ha guardado.
  */
 
-const VERSION = 'v3';
+// Al cambiarla, la versión nueva borra las cachés de la anterior. La v4 se
+// lleva por delante la caché de imágenes de antes, que llegaba a llenar el
+// espacio del navegador y entonces dejaba de cargar cualquier imagen nueva.
+const VERSION = 'v4';
 const SHELL_CACHE = `trophycase-shell-${VERSION}`;
 const API_CACHE = `trophycase-api-${VERSION}`;
 const IMAGE_CACHE = `trophycase-img-${VERSION}`;
@@ -30,6 +33,7 @@ const IMAGE_HOSTS = [
   'cdn.cloudflare.steamstatic.com',
   'cdn.akamai.steamstatic.com',
   'shared.cloudflare.steamstatic.com',
+  'shared.akamai.steamstatic.com',
   'media.retroachievements.org',
   'i.retroachievements.org',
   'fonts.gstatic.com',
@@ -75,7 +79,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   if (IMAGE_HOSTS.includes(url.hostname)) {
-    event.respondWith(cacheFirst(request, IMAGE_CACHE, MAX_IMAGES));
+    event.respondWith(imagen(event));
     return;
   }
 
@@ -97,33 +101,69 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(cacheFirst(request, SHELL_CACHE));
+  event.respondWith(cacheFirst(request, SHELL_CACHE).catch(() => Response.error()));
 });
 
-async function cacheFirst(request, cacheName, limit) {
+async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(request);
   if (hit) return hit;
-  try {
-    const response = await fetch(request);
-    // Las respuestas opacas (otro dominio, sin CORS) también valen para <img>.
-    if (response.ok || response.type === 'opaque') {
-      await cache.put(request, response.clone());
-      if (limit) void trim(cacheName, limit);
-    }
-    return response;
-  } catch {
-    return hit ?? Response.error();
+  const response = await fetch(request);
+  if (response.ok) {
+    // Guardar es un extra: si falla (sin espacio, por ejemplo), lo pedido se
+    // entrega igual.
+    cache.put(request, response.clone()).catch(() => {});
   }
+  return response;
+}
+
+/**
+ * Las imágenes de SteamGridDB, Steam y compañía.
+ *
+ * Antes se guardaban tal cual las pide una <img>, sin CORS. Esas respuestas
+ * son «opacas»: no se sabe si la descarga salió bien (se guardaban también las
+ * fallidas, y esa imagen ya no volvía a cargar) y el navegador cuenta cada una
+ * como unos 7 MB aunque pese 30 KB. Con unas pocas decenas se llenaba el
+ * espacio, guardar empezaba a fallar y ese fallo devolvía un error en vez de
+ * la imagen: a partir de ahí no cargaba ninguna nueva.
+ *
+ * Ahora se piden con CORS, que dice si ha ido bien y no se infla, y sólo se
+ * guardan las que llegan bien. Si el servidor no permite CORS se piden como
+ * antes, pero ya no se guardan. Y guardar nunca impide enseñar la imagen.
+ *
+ * @param {FetchEvent} event
+ */
+async function imagen(event) {
+  const { request } = event;
+  const cache = await caches.open(IMAGE_CACHE);
+  const hit = await cache.match(request.url);
+  if (hit) return hit;
+
+  let response;
+  try {
+    response = await fetch(request.url, { mode: 'cors', credentials: 'omit' });
+  } catch {
+    // Sin CORS en ese servidor (o sin red): como la pediría la página.
+    return fetch(request);
+  }
+  if (response.ok) {
+    event.waitUntil(
+      cache
+        .put(request.url, response.clone())
+        .then(() => trim(IMAGE_CACHE, MAX_IMAGES))
+        .catch(() => {}),
+    );
+  }
+  return response;
 }
 
 async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   try {
     const response = await fetch(request);
-    if (response.ok) await cache.put(request, response.clone());
+    if (response.ok) await cache.put(request, response.clone()).catch(() => {});
     return response;
-  } catch {
+  } catch (err) {
     const hit = await cache.match(request);
     if (hit) {
       // Que la app sepa que está enseñando algo viejo.
