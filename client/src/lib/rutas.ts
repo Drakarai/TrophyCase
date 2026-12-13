@@ -41,15 +41,17 @@ export function slug(texto: string): string {
 /**
  * La dirección de la ficha: el nombre para que se lea y los ocho primeros
  * caracteres del identificador para encontrarlo aunque cambies el título.
+ * Las veces siguientes a la primera llevan su número detrás, y su propio
+ * nombre si lo tienen: `/juego/shadow-generations-3f2a91bc/2`.
  */
-export const rutaDeJuego = (game: { id: string; title: string }) =>
-  `/juego/${slug(game.title)}-${game.id.replace(/-/g, '').slice(0, 8)}`;
+export const rutaDeJuego = (game: { id: string; title: string }, vez = 1, titulo = game.title) =>
+  `/juego/${slug(titulo)}-${game.id.replace(/-/g, '').slice(0, 8)}${vez > 1 ? `/${vez}` : ''}`;
 
-/** El trocito de identificador de una dirección de ficha, o `null` si no lo es. */
-export function idDeRuta(ruta: string): string | null {
-  // Es siempre lo que va detrás del último guion.
-  const m = /^\/juego\/(?:.*-)?([0-9a-z]{1,32})\/?$/i.exec(ruta);
-  return m ? m[1].toLowerCase() : null;
+/** El trocito de identificador (y la vez) de una dirección de ficha, o `null`. */
+export function idDeRuta(ruta: string): { trozo: string; vez: number } | null {
+  // El identificador es siempre lo que va detrás del último guion.
+  const m = /^\/juego\/(?:.*-)?([0-9a-z]{1,32})(?:\/(\d{1,3}))?\/?$/i.exec(ruta);
+  return m ? { trozo: m[1].toLowerCase(), vez: m[2] ? Number(m[2]) : 1 } : null;
 }
 
 const compacto = (id: string) => id.replace(/-/g, '').toLowerCase();

@@ -98,6 +98,21 @@ export interface Replay {
   platform: string;
   /** Cómo fue esta vez. Aparte de la reseña, que es del juego entero. */
   note: string;
+  /** Su nombre e imágenes propios, si los tiene. */
+  aspecto: Aspecto | null;
+}
+
+/**
+ * El nombre y las imágenes propios de UNA de las veces que te pasaste un juego.
+ * Sirve para los recopilatorios (Sonic X Shadow Generations son dos juegos en
+ * uno): cada vez sale en la estantería con su carátula y su nombre. Lo que no
+ * tenga se toma del juego.
+ */
+export interface Aspecto {
+  titulo: string | null;
+  art: { grid: string | null; gridThumb: string | null; hero: string | null; logo: string | null };
+  /** El juego de SteamGridDB del que salen sus imágenes. */
+  sgdbId: number | null;
 }
 
 export interface Game {
@@ -116,6 +131,8 @@ export interface Game {
   beatenAt: string | null;
   /** Cómo fue la primera vez; las siguientes llevan la suya en `replays`. */
   beatenNote: string;
+  /** El nombre y las imágenes propios de la primera vez, si los tiene. */
+  aspectoPrimera: Aspecto | null;
   replays: Replay[];
   /**
    * En qué plataforma lo estás rejugando ahora mismo, o `null`. Sigue contando

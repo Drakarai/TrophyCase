@@ -4599,3 +4599,106 @@ select {
     gap: 6px;
   }
 }
+
+/* ==========================================================================
+   Cada vez con su nombre e imágenes (recopilatorios)
+   ========================================================================== */
+
+.hero__parte {
+  margin-top: 4px;
+  font-size: var(--t-sm);
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+}
+
+.veces__ver {
+  min-width: 34px;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.veces__ver:hover {
+  background: var(--surface-3);
+}
+
+.veces__activa {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.veces__activa .veces__ver {
+  background: var(--accent-soft);
+}
+
+/* El nombre propio de esa vez va en su línea, bajo la fecha: en la misma fila
+   la apretaba hasta partirla en tres. */
+.veces__titulo {
+  order: 5;
+  flex-basis: 100%;
+  padding-left: 36px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.veces__nota {
+  order: 6;
+}
+
+.aspecto__resultados {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.aspecto__resultado {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+}
+
+.aspecto__resultado:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.aspecto__cara {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--surface-3);
+  flex-shrink: 0;
+}
+
+.aspecto__cara img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.aspecto__nombre {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-sm);
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,13 +1,14 @@
 import { Repeat2, Star, Trophy } from 'lucide-react';
 import { usePulsacionLarga } from '../lib/gestos';
 import type { Game, Platform, TrophyStats } from '../lib/types';
-import { esPlatino } from '../lib/format';
+import { esPlatino, type Apariencia } from '../lib/format';
 import { Stars } from './StarRating';
 
 interface Props {
   game: Game;
   platform: Platform | undefined;
-  onOpen: (game: Game) => void;
+  /** Al abrirla se dice cuál de las veces es, para abrir su página. */
+  onOpen: (game: Game, vez?: number) => void;
   showPlatform?: boolean;
   /** Cuál de las veces que te lo pasaste representa esta baldosa (1 = la primera). */
   vez?: number;
@@ -23,6 +24,8 @@ interface Props {
   stats?: TrophyStats;
   /** Lo estás rejugando ahora mismo: se dice, porque además sale en su año. */
   rejugando?: boolean;
+  /** El nombre e imágenes de esta vez, si son propios (los recopilatorios). */
+  apariencia?: Apariencia;
 }
 
 /**
@@ -39,7 +42,11 @@ export function Channel({
   onQuickActions,
   stats,
   rejugando,
+  apariencia,
 }: Props) {
+  const titulo = apariencia?.titulo ?? game.title;
+  const grid = apariencia ? apariencia.grid : game.art.grid;
+  const miniatura = apariencia ? apariencia.gridThumb : (game.art.gridThumb ?? game.art.grid);
   const trophyStats = stats ?? game.trophyStats;
   const complete = trophyStats.total > 0 && trophyStats.unlocked === trophyStats.total;
   const version = game.versions.find((v) => v.platform === platform?.slug);
@@ -49,22 +56,22 @@ export function Channel({
     <button
       type="button"
       className="channel"
-      title={game.title}
+      title={titulo}
       {...larga.props}
       onClick={() => {
         // El dedo que acaba de abrir el menú no tiene que abrir además la ficha.
         if (larga.consumido()) return;
-        onOpen(game);
+        onOpen(game, vez);
       }}
     >
       <div className="channel__screen">
-        {game.art.grid ? (
+        {grid ? (
           // La miniatura, no la carátula entera: aquí mide 140 px de ancho y la
           // grande son 600×900. Los juegos de antes de que se guardaran las
           // miniaturas siguen tirando de la grande.
-          <img src={game.art.gridThumb ?? game.art.grid} alt="" loading="lazy" decoding="async" />
+          <img src={miniatura ?? grid} alt="" loading="lazy" decoding="async" />
         ) : (
-          <span className="channel__fallback">{game.title}</span>
+          <span className="channel__fallback">{titulo}</span>
         )}
         <span className="channel__crown">
           {/* Un juego rejugado sale en varios años: conviene decir cuál es cuál. */}
@@ -89,7 +96,7 @@ export function Channel({
       </div>
 
       <div className="channel__plate">
-        <p className="channel__title">{game.title}</p>
+        <p className="channel__title">{titulo}</p>
         <div className="channel__meta">
           {/* Sin nota no se dice nada: «Sin nota» repetido en cada baldosa era
               ruido que no aportaba. */}

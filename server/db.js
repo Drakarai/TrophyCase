@@ -134,6 +134,9 @@ const COLUMNAS_NUEVAS = [
   // Bronce, plata, oro o platino (sólo PlayStation). Antes no se guardaba y se
   // perdía al escribir: la sincronización lo recupera del catálogo de Sony.
   { tabla: 'trophies', columna: 'tier', definicion: 'TEXT' },
+  // El nombre y las imágenes propios de la primera vez que te pasaste el juego
+  // (los de las siguientes van dentro de `replays`).
+  { tabla: 'games', columna: 'aspecto_primera', definicion: 'TEXT' },
 ];
 
 async function migrar() {

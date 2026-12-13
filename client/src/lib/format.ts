@@ -1,4 +1,4 @@
-import type { Game, Platform, TrophyStats, Version } from './types';
+import type { Aspecto, Game, Platform, TrophyStats, Version } from './types';
 
 export const RATING_STEPS = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
@@ -60,6 +60,10 @@ export interface Aparicion {
   platform: string;
   /** Los trofeos de esa versión, que son los que enseña su baldosa. */
   trophyStats: TrophyStats;
+  /** Posición en `game.replays`, o `null` si es la primera (la del juego). */
+  indice: number | null;
+  /** Con qué nombre e imágenes sale: las suyas, o las del juego. */
+  apariencia: Apariencia;
 }
 
 const SIN_TROFEOS: TrophyStats = {
@@ -92,36 +96,105 @@ export const versionDe = (game: Game, platform: string): Version | undefined =>
 export function expandirApariciones(games: Game[]): Aparicion[] {
   const apariciones: Aparicion[] = [];
   for (const game of games) {
-    const partidas = [
-      { year: game.year, date: game.beatenAt, platform: game.platform },
-      ...game.replays.map((replay) => ({
-        year: replay.year,
-        date: replay.date,
-        platform: replay.platform ?? game.platform,
-      })),
-    ].sort(
-      (a, b) =>
-        // Las partidas sin año cuentan como las más antiguas: si no te acuerdas
-        // de cuándo fue, es que hace tiempo.
-        (a.year ?? -Infinity) - (b.year ?? -Infinity) ||
-        // Sin fecha exacta, la que la tiene va antes dentro del mismo año.
-        String(a.date ?? '9999').localeCompare(String(b.date ?? '9999')),
-    );
-    const veces = partidas.length;
-    partidas.forEach((partida, i) => {
+    const partidas = partidasDe(game);
+    for (const partida of partidas) {
       apariciones.push({
         game,
         year: partida.year,
-        vez: i + 1,
-        veces,
+        vez: partida.vez,
+        veces: partidas.length,
         platform: partida.platform,
         // Cada baldosa enseña el progreso de SU versión: si te lo pasaste en
         // PS4 y luego en Steam, cada una lleva su cuenta.
         trophyStats: versionDe(game, partida.platform)?.trophyStats ?? SIN_TROFEOS,
+        indice: partida.indice,
+        apariencia: aparienciaDe(game, partida.aspecto),
       });
-    });
+    }
   }
   return apariciones;
+}
+
+/** Una de las veces que te pasaste un juego, ya sea la primera o una rejugada. */
+export interface Partida {
+  year: number | null;
+  date: string | null;
+  platform: string;
+  note: string;
+  aspecto: Aspecto | null;
+  /** Posición en `game.replays`, o `null` si es la que vive en el propio juego. */
+  indice: number | null;
+  /** 1 = la primera en el tiempo, 2 = la segunda… */
+  vez: number;
+}
+
+/**
+ * Todas las veces que te pasaste un juego, de la más antigua a la más reciente.
+ *
+ * La numeración es cronológica, no el orden en que las apuntaste: si añades a
+ * posteriori una partida anterior a la que ya había, esa pasa a ser la primera.
+ * Las que no tienen año cuentan como las más antiguas: si no te acuerdas de
+ * cuándo fue, es que hace tiempo. Dentro del mismo año, la que tiene día exacto
+ * va antes. (El servidor ordena igual en `compararPartidas`.)
+ */
+export function partidasDe(game: Game): Partida[] {
+  return [
+    {
+      year: game.year,
+      date: game.beatenAt,
+      platform: game.platform,
+      note: game.beatenNote ?? '',
+      aspecto: game.aspectoPrimera ?? null,
+      indice: null as number | null,
+    },
+    ...game.replays.map((replay, indice) => ({
+      year: replay.year,
+      date: replay.date,
+      platform: replay.platform ?? game.platform,
+      note: replay.note ?? '',
+      aspecto: replay.aspecto ?? null,
+      indice: indice as number | null,
+    })),
+  ]
+    .sort(
+      (a, b) =>
+        (a.year ?? -Infinity) - (b.year ?? -Infinity) ||
+        String(a.date ?? '9999-99-99').localeCompare(String(b.date ?? '9999-99-99')),
+    )
+    .map((partida, i) => ({ ...partida, vez: i + 1 }));
+}
+
+/** Con qué nombre e imágenes se enseña una partida. */
+export interface Apariencia {
+  titulo: string;
+  grid: string | null;
+  gridThumb: string | null;
+  hero: string | null;
+  logo: string | null;
+  /** ¿Tiene algo suyo, o es tal cual el juego? */
+  propia: boolean;
+}
+
+/**
+ * El aspecto de una partida: lo suyo y, lo que no tenga, del juego.
+ *
+ * El logo es la excepción: si la partida tiene nombre o carátula propios, el
+ * logo del juego no vale (en la página de «Shadow Generations» saldría el de
+ * «Sonic X Shadow Generations»), así que sólo se usa el suyo.
+ */
+export function aparienciaDe(game: Game, aspecto: Aspecto | null): Apariencia {
+  const a = aspecto?.art;
+  const propia = Boolean(aspecto && (aspecto.titulo || a?.grid || a?.hero || a?.logo));
+  const gridPropia = a?.grid ?? null;
+  return {
+    titulo: aspecto?.titulo || game.title,
+    grid: gridPropia ?? game.art.grid,
+    // La miniatura va con su carátula: la del juego no sirve para otra imagen.
+    gridThumb: gridPropia ? (a?.gridThumb ?? gridPropia) : (game.art.gridThumb ?? game.art.grid),
+    hero: a?.hero ?? game.art.hero,
+    logo: propia ? (a?.logo ?? null) : game.art.logo,
+    propia,
+  };
 }
 
 /** Identificador único de una aparición: un juego puede salir en varios años. */

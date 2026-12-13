@@ -1,5 +1,6 @@
 import type {
   ArtImage,
+  Aspecto,
   ArtType,
   CandidateDetail,
   Game,
@@ -94,6 +95,15 @@ export const api = {
   updateGame: (id: string, patch: Record<string, unknown>) =>
     request<{ game: GameDetail }>(`/games/${id}`, { method: 'PATCH', body: json(patch) }).then((r) => r.game),
   deleteGame: (id: string) => request<void>(`/games/${id}`, { method: 'DELETE' }),
+  /**
+   * Cambia el nombre o las imágenes de una de las veces que te lo pasaste:
+   * `indice` es su posición en `replays`, o `null` para la primera. Lo que no
+   * se mande se queda como está; `null` lo borra todo.
+   */
+  setAspecto: (id: string, indice: number | null, aspecto: Partial<Omit<Aspecto, 'art'>> & { art?: Partial<Aspecto['art']> } | null) =>
+    request<{ game: GameDetail }>(`/games/${id}/aspecto`, { method: 'PUT', body: json({ indice, aspecto }) }).then(
+      (r) => r.game,
+    ),
 
   // --- rejugadas ---
   // `year: null` significa «no me acuerdo»; omitir la clave significa «hoy».

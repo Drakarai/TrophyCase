@@ -4,7 +4,15 @@ import * as steam from '../providers/steam.js';
 import * as ra from '../providers/retroachievements.js';
 import * as psn from '../providers/playstation.js';
 import * as sgdb from '../providers/steamgriddb.js';
-import { buildGame, applyPatch, buildTrophy, hydrateGame, parseTiempo, ValidationError } from '../model.js';
+import {
+  buildGame,
+  applyPatch,
+  buildTrophy,
+  hydrateGame,
+  mezclarAspecto,
+  parseTiempo,
+  ValidationError,
+} from '../model.js';
 import { getCredentials } from '../config.js';
 import { isPlatform, platformName, trophySourceFor } from '../platforms.js';
 
@@ -123,6 +131,34 @@ libraryRouter.delete('/games/:id', async (req, res, next) => {
     const removed = await store.deleteGame(req.params.id);
     if (!removed) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
     res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Aspecto de cada partida -----------------------------------------------
+
+/**
+ * Cambia el nombre o las imágenes propios de UNA de las veces que te pasaste
+ * el juego. `indice` es su posición en `replays`, o `null` para la primera.
+ * Con `aspecto: null` se borra y vuelve a verse como el juego.
+ */
+libraryRouter.put('/games/:id/aspecto', async (req, res, next) => {
+  try {
+    const { indice = null, aspecto } = req.body ?? {};
+    if (aspecto === undefined) throw new ValidationError('Falta el aspecto que cambiar.');
+    const updated = await store.updateGame(req.params.id, (game) => {
+      hydrateGame(game);
+      if (indice === null) {
+        game.aspectoPrimera = mezclarAspecto(game.aspectoPrimera, aspecto);
+        return;
+      }
+      const partida = Number.isInteger(indice) ? game.replays[indice] : undefined;
+      if (!partida) throw new ValidationError('Esa partida no existe.');
+      partida.aspecto = mezclarAspecto(partida.aspecto, aspecto);
+    });
+    if (!updated) return res.status(404).json({ error: 'Ese juego no está en tu biblioteca.' });
+    res.json({ game: { ...summarise(updated), trophies: updated.trophies } });
   } catch (err) {
     next(err);
   }

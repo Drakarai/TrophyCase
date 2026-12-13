@@ -96,6 +96,13 @@ Se monta en unos quince minutos y sin escribir comandos: los pasos están en
   anterior recoloca las demás. Una vez sin año cuenta como la más antigua: si no
   te acuerdas de cuándo fue, es que hace tiempo. Las baldosas indican de cuál se trata
   («2.ª vez»).
+- **Cada vez, su propia página.** Cada vez que te pasas un juego puede tener
+  su nombre y sus imágenes, y sale así en la estantería y en su página (con su
+  propia dirección). Pensado para los recopilatorios: dentro de «Sonic X Shadow
+  Generations», la primera vez puede ser «Sonic Generations» y la segunda
+  «Shadow Generations», cada una con su carátula de SteamGridDB. Se cambia en la
+  ficha, en **Nombre e imágenes → Sólo esta vez**; la nota, la opinión y los
+  trofeos siguen siendo los del juego.
 - **Rejugadas en curso.** Si estás rejugando algo ahora mismo, se marca y sale
   en «Ahora jugando» con su distintivo — **sin perder su sitio en la
   estantería**: ya te lo pasaste en su año y eso sigue siendo verdad. Se elige

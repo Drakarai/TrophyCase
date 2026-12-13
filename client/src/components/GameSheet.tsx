@@ -17,8 +17,10 @@ import {
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
-import { formatDate, formatHoras, minutosDe } from '../lib/format';
-import type { ArtImage, ArtType, GameDetail, Platform, ProviderStatus } from '../lib/types';
+import { aparienciaDe, formatDate, formatHoras, minutosDe, partidasDe } from '../lib/format';
+import type { ArtType, GameDetail, Platform, ProviderStatus } from '../lib/types';
+import { ArtPicker } from './ArtPicker';
+import { AspectoPartida } from './AspectoPartida';
 import { Sheet } from './Sheet';
 import { StarInput } from './StarRating';
 import { SelectorConsola } from './SelectorConsola';
@@ -41,6 +43,9 @@ interface Props {
   onDelete: (id: string) => void;
   onClose: () => void;
   notify: Notify;
+  /** Cuál de las veces que te lo pasaste se está mirando (1 = la primera). */
+  vez?: number;
+  onVez?: (vez: number) => void;
 }
 
 /** La ficha completa: portada grande, tu nota, tu opinión y los trofeos. */
@@ -54,6 +59,8 @@ export function GameSheet({
   onDelete,
   onClose,
   notify,
+  vez = 1,
+  onVez,
 }: Props) {
   const [review, setReview] = useState(game.review);
   const [savingReview, setSavingReview] = useState(false);
@@ -67,11 +74,20 @@ export function GameSheet({
 
   const version = game.versions.find((v) => v.platform === versionActiva) ?? game.versions[0];
   const colorDe = (slug: string) => platforms.find((p) => p.slug === slug)?.accent;
+  // Cada vez que te lo pasaste puede tener su nombre y sus imágenes (los
+  // recopilatorios): la ficha enseña los de la que se ha abierto.
+  const partidas = partidasDe(game);
+  const partida = partidas.find((p) => p.vez === vez) ?? partidas[0];
+  const ap = aparienciaDe(game, partida.aspecto);
+  const varias = partidas.length > 1;
+  // En un juego con varias veces, «Imágenes» cambia las de esta vez o las del
+  // juego entero (las que salen en el inicio, la lista y la vitrina).
+  const [ambito, setAmbito] = useState<'vez' | 'juego'>('vez');
   // Muchos juegos sólo tienen carátula vertical. Estirarla como banner queda
   // fatal, así que en ese caso se difumina de fondo y la carátula se enseña
   // entera, como un póster.
-  const banner = game.art.hero;
-  const backdrop = banner ?? game.art.grid;
+  const banner = ap.hero;
+  const backdrop = banner ?? ap.grid;
 
   /**
    * Si cierras la ficha antes de que salte el guardado, lo último que
@@ -143,17 +159,23 @@ export function GameSheet({
     );
 
   return (
-    <Sheet title={game.title} onClose={onClose} bare>
+    <Sheet title={ap.titulo} onClose={onClose} bare>
       <div className="hero">
         {backdrop && <img className={`hero__bg${banner ? '' : ' hero__bg--blur'}`} src={backdrop} alt="" />}
         <div className="hero__veil" />
         <div className="hero__content">
-          {game.art.grid && <img className="hero__poster" src={game.art.grid} alt="" />}
+          {ap.grid && <img className="hero__poster" src={ap.grid} alt="" />}
           <div className="hero__texto">
-            {game.art.logo ? (
-              <img className="hero__logo" src={game.art.logo} alt={game.title} />
+            {ap.logo ? (
+              <img className="hero__logo" src={ap.logo} alt={ap.titulo} />
             ) : (
-              <h1 className="hero__title">{game.title}</h1>
+              <h1 className="hero__title">{ap.titulo}</h1>
+            )}
+            {/* Si esta vez tiene nombre propio, se dice de qué juego es. */}
+            {ap.titulo !== game.title && (
+              <p className="hero__parte">
+                Dentro de {game.title} · {partida.vez}.ª vez
+              </p>
             )}
             <div className="hero__meta">
               {estadoPill}
@@ -278,6 +300,11 @@ export function GameSheet({
               families={families}
               onChange={onChange}
               notify={notify}
+              vezActiva={partida.vez}
+              onVez={(v) => {
+                setAmbito('vez');
+                onVez?.(v);
+              }}
             />
           )}
 
@@ -328,8 +355,32 @@ export function GameSheet({
 
           <section className="card">
             <h3 className="card__title">
-              <ImageIcon aria-hidden /> Imágenes
+              <ImageIcon aria-hidden /> {varias ? 'Nombre e imágenes' : 'Imágenes'}
             </h3>
+            {varias && (
+              <div className="segmented segmented--sm segmented--ancho" role="group" aria-label="Qué cambiar" style={{ marginBottom: 14 }}>
+                <button
+                  type="button"
+                  className="segmented__opcion"
+                  aria-pressed={ambito === 'vez'}
+                  onClick={() => setAmbito('vez')}
+                >
+                  Sólo la {partida.vez}.ª vez
+                </button>
+                <button
+                  type="button"
+                  className="segmented__opcion"
+                  aria-pressed={ambito === 'juego'}
+                  onClick={() => setAmbito('juego')}
+                >
+                  Todo el juego
+                </button>
+              </div>
+            )}
+            {varias && ambito === 'vez' ? (
+              <AspectoPartida game={game} partida={partida} onChange={onChange} notify={notify} />
+            ) : (
+              <>
             {game.sources.steamgriddbId ? (
               <div className="row row--wrap">
                 {(['grid', 'hero', 'logo'] as ArtType[]).map((type) => (
@@ -362,6 +413,8 @@ export function GameSheet({
                 onCancel={() => setChangingArt(null)}
                 notify={notify}
               />
+            )}
+              </>
             )}
           </section>
 
@@ -492,57 +545,5 @@ export function GameSheet({
         </div>
       </div>
     </Sheet>
-  );
-}
-
-function ArtPicker({
-  sgdbId,
-  type,
-  onPick,
-  onCancel,
-  notify,
-}: {
-  sgdbId: number;
-  type: ArtType;
-  onPick: (url: string, thumb: string) => void;
-  onCancel: () => void;
-  notify: Notify;
-}) {
-  const [images, setImages] = useState<ArtImage[] | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    api
-      .art(sgdbId, type)
-      .then((found) => alive && setImages(found))
-      .catch((err: ApiError) => {
-        if (!alive) return;
-        setImages([]);
-        notify(err.message, 'bad');
-      });
-    return () => {
-      alive = false;
-    };
-  }, [sgdbId, type, notify]);
-
-  return (
-    <div style={{ marginTop: 12 }}>
-      {images === null && <span className="spinner" />}
-      {images?.length === 0 && <p className="muted">SteamGridDB no tiene imágenes de ese tipo para este juego.</p>}
-      {images && images.length > 0 && (
-        <div className="results" style={{ maxHeight: 300, overflowY: 'auto', padding: 4 }}>
-          {images.slice(0, 24).map((image) => (
-            <button key={image.url} type="button" className="result" onClick={() => onPick(image.url, image.thumb)}>
-              <div className="result__art" style={type === 'grid' ? undefined : { aspectRatio: '16 / 9' }}>
-                <img src={image.thumb} alt="" loading="lazy" />
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-      <button type="button" className="btn btn--ghost btn--sm" style={{ marginTop: 8 }} onClick={onCancel}>
-        Cancelar
-      </button>
-    </div>
   );
 }

@@ -128,6 +128,44 @@ function mergeArt(actual, incoming) {
 }
 
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+
+/**
+ * El aspecto propio de UNA de las veces que te pasaste un juego: su nombre y
+ * sus imágenes. Sirve para los recopilatorios —Sonic X Shadow Generations son
+ * dos juegos en uno— y para cualquier partida que quieras distinguir.
+ * Lo que no tenga se toma del juego.
+ *
+ * Devuelve `null` si no hay nada propio, para que lo vacío no ocupe sitio.
+ * @param {unknown} value
+ */
+export function parseAspecto(value) {
+  if (!value || typeof value !== 'object') return null;
+  const v = /** @type {any} */ (value);
+  const titulo = typeof v.titulo === 'string' && v.titulo.trim() ? v.titulo.trim().slice(0, 300) : null;
+  /** @type {Record<string, string|null>} */
+  const art = {};
+  for (const key of ['grid', 'gridThumb', 'hero', 'logo']) art[key] = parseUrl(v.art?.[key]);
+  const sgdbId = num(v.sgdbId);
+  const conImagen = Object.values(art).some(Boolean);
+  if (!titulo && !conImagen && !sgdbId) return null;
+  return { titulo, art, sgdbId };
+}
+
+/**
+ * Cambia sólo lo que venga del aspecto: `titulo`, `sgdbId` y las imágenes de
+ * `art` que se manden. `null` en el aspecto entero lo borra.
+ * @param {any} actual @param {any} cambio
+ */
+export function mezclarAspecto(actual, cambio) {
+  if (cambio === null) return null;
+  if (!cambio || typeof cambio !== 'object') return actual ?? null;
+  const base = actual ?? { titulo: null, art: {}, sgdbId: null };
+  return parseAspecto({
+    titulo: 'titulo' in cambio ? cambio.titulo : base.titulo,
+    sgdbId: 'sgdbId' in cambio ? cambio.sgdbId : base.sgdbId,
+    art: { ...base.art, ...(cambio.art && typeof cambio.art === 'object' ? cambio.art : {}) },
+  });
+}
 const txt = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
 /**
@@ -229,6 +267,8 @@ export function parseReplays(value, plataformaBase) {
       // En qué versión fue esta partida. Lo de antes de que existieran las
       // versiones cae en la principal, que es donde estaba.
       platform: isPlatform(entrada?.platform) ? entrada.platform : plataformaBase ?? null,
+      // Su nombre e imágenes propios, si los tiene (los recopilatorios).
+      aspecto: parseAspecto(entrada?.aspecto),
     }))
     // De más antigua a más reciente, que es como se leen. Las que no tienen
     // año van al final: no se pueden situar en el tiempo.
@@ -292,6 +332,7 @@ export function buildGame(body) {
     favorite: Boolean(body?.favorite),
     beatenAt: parseDate(body?.beatenAt),
     beatenNote: parseText(body?.beatenNote, 2000, 'La nota de la partida'),
+    aspectoPrimera: parseAspecto(body?.aspectoPrimera),
     replays: parseReplays(body?.replays, platform),
     replayingOn: null,
     art: parseArt(body?.art),
@@ -385,6 +426,7 @@ export function applyPatch(game, patch) {
   if ('favorite' in patch) game.favorite = Boolean(patch.favorite);
   if ('beatenAt' in patch) game.beatenAt = parseDate(patch.beatenAt);
   if ('beatenNote' in patch) game.beatenNote = parseText(patch.beatenNote, 2000, 'La nota de la partida');
+  if ('aspectoPrimera' in patch) game.aspectoPrimera = mezclarAspecto(game.aspectoPrimera, patch.aspectoPrimera);
   if ('replays' in patch) game.replays = parseReplays(patch.replays, game.platform);
   if ('replayingOn' in patch) ponerRejugando(game, patch.replayingOn);
   if ('art' in patch) mergeArt(game.art, patch.art);
@@ -476,6 +518,7 @@ export function hydrateGame(game) {
 
   game.review ??= '';
   game.beatenNote ??= '';
+  game.aspectoPrimera = parseAspecto(game.aspectoPrimera);
   game.favorite = Boolean(game.favorite);
   return game;
 }

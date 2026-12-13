@@ -41,6 +41,7 @@ function rowToGame(row) {
     favorite: Boolean(row.favorite),
     beatenAt: row.beaten_at ?? null,
     beatenNote: row.beaten_note ?? '',
+    aspectoPrimera: parseJson(row.aspecto_primera, null),
     replays: parseJson(row.replays, []),
     replayingOn: row.replaying_on ?? null,
     art: parseJson(row.art, {}),
@@ -75,7 +76,7 @@ function rowToTrophy(row) {
 const gameColumns = [
   'id', 'title', 'sort_key', 'year', 'platform', 'status', 'available_platforms', 'review',
   'rating', 'favorite', 'beaten_at', 'beaten_note', 'replays', 'replaying_on', 'art', 'sources', 'versions',
-  'created_at', 'updated_at',
+  'created_at', 'updated_at', 'aspecto_primera',
 ];
 
 const gameValues = (game) => [
@@ -98,6 +99,7 @@ const gameValues = (game) => [
   JSON.stringify(game.versions ?? []),
   game.createdAt,
   game.updatedAt,
+  game.aspectoPrimera ? JSON.stringify(game.aspectoPrimera) : null,
 ];
 
 const trophyValues = (trophy, gameId, index) => [

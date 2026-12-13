@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, History, Pencil, Play, Repeat2, Trophy, X } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
-import { formatDate } from '../lib/format';
+import { formatDate, partidasDe, type Partida } from '../lib/format';
 import type { GameDetail, Platform } from '../lib/types';
 import { SelectorConsola } from './SelectorConsola';
 import type { Notify } from './Toasts';
@@ -12,21 +12,9 @@ interface Props {
   families: string[];
   onChange: (game: GameDetail) => void;
   notify: Notify;
-}
-
-/** Una vez que te pasaste el juego, ya sea la primera o una rejugada. */
-interface Partida {
-  year: number | null;
-  date: string | null;
-  /** En qué plataforma fue esta vez. */
-  platform: string;
-  /** Cómo fue. Vacío casi siempre. */
-  note: string;
-  /**
-   * Posición dentro de `game.replays`, o `null` si es la que vive en el propio
-   * juego (`year` / `beatenAt`). Hace falta para saber a cuál afecta un cambio.
-   */
-  indice: number | null;
+  /** La vez que se está mirando en la ficha, y cómo cambiar a otra. */
+  vezActiva?: number;
+  onVez?: (vez: number) => void;
 }
 
 /** Qué está haciendo el formulario: nada, apuntar una nueva, o editar una. */
@@ -45,21 +33,6 @@ function describirPartida(partida: Partida): string {
 }
 
 /**
- * De la más antigua a la más reciente.
- *
- * Las que no tienen año van las PRIMERAS: no acordarte de cuándo fue ya dice
- * algo, porque si fuera reciente lo sabrías.
- *
- * (Copia de `compararPartidas` en server/model.js; mantenlas a la par.)
- */
-function compararPartidas(a: Partida, b: Partida): number {
-  const anioA = a.year ?? Number.NEGATIVE_INFINITY;
-  const anioB = b.year ?? Number.NEGATIVE_INFINITY;
-  if (anioA !== anioB) return anioA - anioB;
-  return String(a.date ?? '9999-99-99').localeCompare(String(b.date ?? '9999-99-99'));
-}
-
-/**
  * Las veces que te has pasado un juego, y el único sitio donde se tocan esas
  * fechas.
  *
@@ -68,7 +41,7 @@ function compararPartidas(a: Partida, b: Partida): number {
  * las apuntaste: si añades o corriges una partida y queda anterior a las que ya
  * había, pasa a ser la 1.ª y las demás corren.
  */
-export function VecesPasado({ game, platforms, families, onChange, notify }: Props) {
+export function VecesPasado({ game, platforms, families, onChange, notify, vezActiva, onVez }: Props) {
   const [formulario, setFormulario] = useState<Formulario>(null);
   const [anio, setAnio] = useState<number | null>(new Date().getFullYear());
   const [dia, setDia] = useState('');
@@ -77,16 +50,8 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
   const [eligiendoConsola, setEligiendoConsola] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
-  const partidas: Partida[] = [
-    { year: game.year, date: game.beatenAt, platform: game.platform, note: game.beatenNote ?? '', indice: null },
-    ...game.replays.map((replay, indice) => ({
-      year: replay.year,
-      date: replay.date,
-      platform: replay.platform ?? game.platform,
-      note: replay.note ?? '',
-      indice,
-    })),
-  ].sort(compararPartidas);
+  const partidas = partidasDe(game);
+  const varias = partidas.length > 1;
 
   const nombreDe = (slug: string) => platforms.find((p) => p.slug === slug)?.name ?? slug;
   const colorDe = (slug: string) => platforms.find((p) => p.slug === slug)?.accent ?? '#888';
@@ -136,7 +101,8 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
           : api.updateGame(game.id, {
               replays: game.replays.map((replay, i) =>
                 i === formulario.partida.indice
-                  ? { year: anio, date: fecha, platform: donde, note: nota }
+                  ? // Con su nombre e imágenes: cambiar la fecha no los borra.
+                    { ...replay, year: anio, date: fecha, platform: donde, note: nota }
                   : replay,
               ),
             });
@@ -161,8 +127,22 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
     // Es la que vive en el propio juego: se asciende la rejugada más antigua
     // para ocupar su sitio, y así no queda un hueco.
     const [primera, ...resto] = game.replays;
+    const a = primera.aspecto;
     api
-      .updateGame(game.id, { year: primera.year, beatenAt: primera.date, replays: resto })
+      .updateGame(game.id, {
+        year: primera.year,
+        beatenAt: primera.date,
+        beatenNote: primera.note ?? '',
+        // Su nombre e imágenes van con ella; las de la que se borra, no.
+        aspectoPrimera: a
+          ? {
+              titulo: a.titulo,
+              sgdbId: a.sgdbId,
+              art: { grid: a.art.grid, gridThumb: a.art.gridThumb, hero: a.art.hero, logo: a.art.logo },
+            }
+          : null,
+        replays: resto,
+      })
       .then(onChange)
       .catch(fallo);
   }
@@ -175,8 +155,22 @@ export function VecesPasado({ game, platforms, families, onChange, notify }: Pro
 
       <ol className="veces">
         {partidas.map((partida, posicion) => (
-          <li key={partida.indice ?? 'base'}>
-            <span className="veces__num">{posicion + 1}.ª</span>
+          <li key={partida.indice ?? 'base'} className={varias && partida.vez === vezActiva ? 'veces__activa' : undefined}>
+            {varias && onVez ? (
+              // El número abre la página de esa vez, con su nombre e imágenes.
+              <button
+                type="button"
+                className="veces__num veces__ver"
+                aria-pressed={partida.vez === vezActiva}
+                title={partida.vez === vezActiva ? 'Es la que estás viendo' : 'Ver esta vez'}
+                onClick={() => onVez(partida.vez)}
+              >
+                {posicion + 1}.ª
+              </button>
+            ) : (
+              <span className="veces__num">{posicion + 1}.ª</span>
+            )}
+            {partida.aspecto?.titulo && <span className="veces__titulo">{partida.aspecto.titulo}</span>}
             <button
               type="button"
               className="veces__fecha veces__editar"

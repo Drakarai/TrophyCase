@@ -39,7 +39,7 @@ import {
 } from './lib/format';
 import type { Game, GameDetail, Platform, ProviderStatus } from './lib/types';
 import { idDeRuta, juegoDeRuta, RUTA, rutaDeJuego, vistaDeRuta, type Vista } from './lib/rutas';
-import { logrosDe } from './lib/format';
+import { logrosDe, partidasDe } from './lib/format';
 import { Inicio } from './components/Inicio';
 import { Logo } from './components/Logo';
 import { ListaJuegos } from './components/ListaJuegos';
@@ -161,7 +161,7 @@ export function App() {
   // La pantalla sale de la dirección, así que se puede guardar, compartir y
   // volver con el botón de atrás. Si la dirección es la de una ficha, se abre
   // la estantería y, en cuanto cargue la biblioteca, esa ficha.
-  const fichaPorAbrir = useRef<string | null>(idDeRuta(window.location.pathname));
+  const fichaPorAbrir = useRef(idDeRuta(window.location.pathname));
   const [vista, setVista] = useState<Vista>(() =>
     fichaPorAbrir.current ? 'estanteria' : vistaDeRuta(window.location.pathname),
   );
@@ -172,6 +172,8 @@ export function App() {
   const [sincronizando, setSincronizando] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [openGame, setOpenGame] = useState<GameDetail | null>(null);
+  // Cuál de las veces que te lo pasaste está abierta (1 = la primera).
+  const [openVez, setOpenVez] = useState(1);
 
   const platformMap = useMemo(() => new Map(platforms.map((p) => [p.slug, p])), [platforms]);
 
@@ -271,11 +273,16 @@ export function App() {
   }, [auth?.loggedIn, refresh, notify]);
 
   // Un juego se abre pidiendo su ficha completa (los listados no traen trofeos).
+  // `vez` dice cuál de las veces que te lo pasaste se abre: cada una puede
+  // tener su nombre y sus imágenes, y entonces es como su propia página.
   const openDetail = useCallback(
-    (game: Game) => {
+    (game: Game, vez = 1) => {
       api
         .getGame(game.id)
-        .then(setOpenGame)
+        .then((detalle) => {
+          setOpenVez(vez);
+          setOpenGame(detalle);
+        })
         .catch((err: ApiError) => notify(err.message, 'bad'));
     },
     [notify],
@@ -296,18 +303,21 @@ export function App() {
 
   // La ficha por la que se entró, en cuanto esté la biblioteca.
   useEffect(() => {
-    const trozo = fichaPorAbrir.current;
-    if (!trozo || games.length === 0) return;
+    const ruta = fichaPorAbrir.current;
+    if (!ruta || games.length === 0) return;
     fichaPorAbrir.current = null;
-    const juego = juegoDeRuta(games, trozo);
-    if (juego) openDetail(juego);
+    const juego = juegoDeRuta(games, ruta.trozo);
+    if (juego) openDetail(juego, ruta.vez);
     else notify('Ese juego ya no está en tu biblioteca.', 'bad');
   }, [games, openDetail, notify]);
 
   // Con una ficha abierta, la dirección es la suya. El panel ya ha metido su
   // entrada en el historial (los efectos de los hijos van antes), así que
   // basta con ponerle nombre; al cerrarse, volver deja la de la pantalla.
-  const fichaAbierta = openGame ? rutaDeJuego(openGame) : null;
+  const partidaAbierta = openGame ? partidasDe(openGame).find((p) => p.vez === openVez) : undefined;
+  const fichaAbierta = openGame
+    ? rutaDeJuego(openGame, partidaAbierta?.vez ?? 1, partidaAbierta?.aspecto?.titulo || openGame.title)
+    : null;
   useEffect(() => {
     if (fichaAbierta) window.history.replaceState(window.history.state, '', fichaAbierta);
   }, [fichaAbierta]);
@@ -431,8 +441,11 @@ export function App() {
       pendientes: 'Pendientes · TrophyCase',
       vitrina: 'Vitrina · TrophyCase',
     };
-    document.title = openGame ? `${openGame.title} · TrophyCase` : nombres[vista];
-  }, [vista, openGame]);
+    const nombre = openGame
+      ? partidasDe(openGame).find((p) => p.vez === openVez)?.aspecto?.titulo || openGame.title
+      : null;
+    document.title = nombre ? `${nombre} · TrophyCase` : nombres[vista];
+  }, [vista, openGame, openVez]);
 
   const jugandoTotal = useMemo(
     () => games.filter((g) => g.status === 'playing' || Boolean(g.replayingOn)).length,
@@ -1242,6 +1255,7 @@ export function App() {
                               vez={aparicion.vez}
                               veces={aparicion.veces}
                               stats={aparicion.trophyStats}
+                              apariencia={aparicion.apariencia}
                             />
                           ))}
                         </div>
@@ -1293,6 +1307,7 @@ export function App() {
                             vez={aparicion.vez}
                             veces={aparicion.veces}
                             stats={aparicion.trophyStats}
+                            apariencia={aparicion.apariencia}
                           />
                         ))}
                       </div>
@@ -1430,6 +1445,8 @@ export function App() {
           }
           onDelete={removeGame}
           onClose={() => setOpenGame(null)}
+          vez={openVez}
+          onVez={setOpenVez}
         />
       )}
 
