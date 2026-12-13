@@ -432,7 +432,7 @@ server/
   platforms.js          catálogo de consolas y traducción desde cada proveedor
   http.js               fetch con tiempo límite, reintentos y caché
   providers/            steamgriddb · steam · retroachievements · playstation · igdb
-  routes/               auth · library · discover · settings
+  routes/               auth · library · discover · settings · imagenes (intermediario de imágenes)
 client/
   public/               manifiesto de la PWA, service worker e iconos
   src/components/       inicio, estantería, ficha, trofeos, vitrina, ajustes…

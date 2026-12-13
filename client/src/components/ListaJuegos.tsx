@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Star } from 'lucide-react';
 import { etiquetaAnio, formatHoras, minutosDe } from '../lib/format';
 import type { Game, Platform } from '../lib/types';
 import { Stars } from './StarRating';
+import { img } from '../lib/imagen';
 
 type Columna = 'titulo' | 'consola' | 'anio' | 'nota' | 'trofeos' | 'horas';
 interface Orden {
@@ -138,7 +139,7 @@ export function ListaJuegos({
                     }}
                   >
                     <span className="tabla__cara">
-                      {game.art.grid && <img src={game.art.gridThumb ?? game.art.grid} alt="" loading="lazy" />}
+                      {game.art.grid && <img src={img(game.art.gridThumb ?? game.art.grid)} alt="" loading="lazy" />}
                     </span>
                     <span className="tabla__nombre">
                       <span className="tabla__titulo">

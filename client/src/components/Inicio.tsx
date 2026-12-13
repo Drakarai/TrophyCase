@@ -3,6 +3,7 @@ import { ArrowRight, ChartColumn, Clock, Gamepad2, Medal, Target, Trophy } from 
 import { api } from '../lib/api';
 import { formatHoras, haceCuanto, logrosDe, minutosDe, NOMBRE_LOGRO, versionDe } from '../lib/format';
 import type { Game, Objetivo, Platform, TrofeoReciente } from '../lib/types';
+import { img } from '../lib/imagen';
 
 const COLOR_TIER: Record<string, string> = { bronze: '#c47c3e', silver: '#9aa6b2', gold: '#d4a017', platinum: '#7fa7c9' };
 
@@ -97,10 +98,10 @@ export function Inicio({
               return (
                 <button key={game.id} type="button" className="jugando__tarjeta" onClick={() => onOpen(game)}>
                   <div className="jugando__fondo">
-                    {(game.art.hero || game.art.grid) && <img src={game.art.hero ?? game.art.grid ?? ''} alt="" loading="lazy" />}
+                    {(game.art.hero || game.art.grid) && <img src={img(game.art.hero ?? game.art.grid ?? '')} alt="" loading="lazy" />}
                   </div>
                   <div className="jugando__cuerpo">
-                    {game.art.grid && <img className="jugando__cara" src={game.art.gridThumb ?? game.art.grid} alt="" />}
+                    {game.art.grid && <img className="jugando__cara" src={img(game.art.gridThumb ?? game.art.grid)} alt="" />}
                     <div className="jugando__texto">
                       <span className="jugando__titulo">{game.title}</span>
                       <span className="jugando__pie">
@@ -146,7 +147,7 @@ export function Inicio({
                   onClick={() => juego && onOpen(juego)}
                 >
                   {r.trophy.icon ? (
-                    <img className="lista-simple__icono" src={r.trophy.icon} alt="" loading="lazy" />
+                    <img className="lista-simple__icono" src={img(r.trophy.icon)} alt="" loading="lazy" />
                   ) : (
                     <span className="lista-simple__icono lista-simple__icono--vacio">
                       <Trophy aria-hidden />
@@ -187,7 +188,7 @@ export function Inicio({
                   onClick={() => juego && onOpen(juego)}
                 >
                   {o.art.grid ? (
-                    <img className="lista-simple__cara" src={o.art.gridThumb ?? o.art.grid} alt="" loading="lazy" />
+                    <img className="lista-simple__cara" src={img(o.art.gridThumb ?? o.art.grid)} alt="" loading="lazy" />
                   ) : (
                     <span className="lista-simple__icono lista-simple__icono--vacio">
                       <Target aria-hidden />
@@ -222,7 +223,7 @@ export function Inicio({
                 <button key={game.id} type="button" className="tira__item" onClick={() => onOpen(game)} title={game.title}>
                   <div className="tira__cara">
                     {game.art.grid ? (
-                      <img src={game.art.gridThumb ?? game.art.grid} alt="" loading="lazy" />
+                      <img src={img(game.art.gridThumb ?? game.art.grid)} alt="" loading="lazy" />
                     ) : (
                       <span className="channel__fallback">{game.title}</span>
                     )}

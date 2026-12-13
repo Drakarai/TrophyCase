@@ -28,6 +28,7 @@ import { TrophyPanel } from './TrophyPanel';
 import { VecesPasado } from './VecesPasado';
 import { TiempoJugado } from './TiempoJugado';
 import type { Notify } from './Toasts';
+import { img } from '../lib/imagen';
 
 interface Props {
   game: GameDetail;
@@ -161,13 +162,13 @@ export function GameSheet({
   return (
     <Sheet title={ap.titulo} onClose={onClose} bare>
       <div className="hero">
-        {backdrop && <img className={`hero__bg${banner ? '' : ' hero__bg--blur'}`} src={backdrop} alt="" />}
+        {backdrop && <img className={`hero__bg${banner ? '' : ' hero__bg--blur'}`} src={img(backdrop)} alt="" />}
         <div className="hero__veil" />
         <div className="hero__content">
-          {ap.grid && <img className="hero__poster" src={ap.grid} alt="" />}
+          {ap.grid && <img className="hero__poster" src={img(ap.grid)} alt="" />}
           <div className="hero__texto">
             {ap.logo ? (
-              <img className="hero__logo" src={ap.logo} alt={ap.titulo} />
+              <img className="hero__logo" src={img(ap.logo)} alt={ap.titulo} />
             ) : (
               <h1 className="hero__title">{ap.titulo}</h1>
             )}

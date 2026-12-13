@@ -5,6 +5,7 @@ import type { Partida } from '../lib/format';
 import type { ArtType, GameDetail, SearchResult } from '../lib/types';
 import { ArtPicker } from './ArtPicker';
 import type { Notify } from './Toasts';
+import { img } from '../lib/imagen';
 
 /**
  * El nombre y las imágenes de UNA de las veces que te pasaste el juego.
@@ -143,7 +144,7 @@ export function AspectoPartida({
               onClick={() => elegir(r)}
             >
               <span className="aspecto__cara">
-                {aplicando === r.sgdbId ? <span className="spinner" /> : r.thumb ? <img src={r.thumb} alt="" loading="lazy" /> : null}
+                {aplicando === r.sgdbId ? <span className="spinner" /> : r.thumb ? <img src={img(r.thumb)} alt="" loading="lazy" /> : null}
               </span>
               <span className="aspecto__nombre">{r.name}</span>
               {r.releaseYear && <span className="muted">{r.releaseYear}</span>}

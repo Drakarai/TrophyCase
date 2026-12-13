@@ -8,6 +8,7 @@ import { authRouter } from './routes/auth.js';
 import { libraryRouter } from './routes/library.js';
 import { discoverRouter } from './routes/discover.js';
 import { settingsRouter } from './routes/settings.js';
+import { imagenesRouter } from './routes/imagenes.js';
 
 /**
  * Construye la aplicación Express sin ponerla a escuchar. La usan los dos
@@ -44,6 +45,7 @@ export async function createApp() {
 
   // De aquí para abajo, todo pide sesión.
   app.use('/api', requireSession);
+  app.use('/api/img', imagenesRouter);
   app.use('/api', libraryRouter);
   app.use('/api/discover', discoverRouter);
   app.use('/api/settings', settingsRouter);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import type { ArtImage, ArtType } from '../lib/types';
 import type { Notify } from './Toasts';
+import { img } from '../lib/imagen';
 
 export function ArtPicker({
   sgdbId,
@@ -42,7 +43,7 @@ export function ArtPicker({
           {images.slice(0, 24).map((image) => (
             <button key={image.url} type="button" className="result" onClick={() => onPick(image.url, image.thumb)}>
               <div className="result__art" style={type === 'grid' ? undefined : { aspectRatio: '16 / 9' }}>
-                <img src={image.thumb} alt="" loading="lazy" />
+                <img src={img(image.thumb)} alt="" loading="lazy" />
               </div>
             </button>
           ))}

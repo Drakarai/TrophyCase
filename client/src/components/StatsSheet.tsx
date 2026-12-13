@@ -12,6 +12,7 @@ import {
 import type { Game, Platform } from '../lib/types';
 import { Sheet } from './Sheet';
 import { Stars } from './StarRating';
+import { img } from '../lib/imagen';
 
 interface Props {
   games: Game[];
@@ -105,7 +106,7 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
                   game.art.grid ? (
                     <img
                       key={game.id}
-                      src={game.art.gridThumb ?? game.art.grid}
+                      src={img(game.art.gridThumb ?? game.art.grid)}
                       alt={game.title}
                       title={game.title}
                       loading="lazy"
@@ -163,7 +164,7 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
 
             {resumen.mejor && (
               <div className="destacado">
-                {resumen.mejor.art.grid && <img src={resumen.mejor.art.gridThumb ?? resumen.mejor.art.grid} alt="" />}
+                {resumen.mejor.art.grid && <img src={img(resumen.mejor.art.gridThumb ?? resumen.mejor.art.grid)} alt="" />}
                 <div>
                   <div className="destacado__etiqueta">
                     <Crown aria-hidden style={{ width: 14, height: 14 }} />

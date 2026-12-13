@@ -3,6 +3,7 @@ import { Bookmark, ChevronRight, Gamepad2, Repeat2, Square, Star, StarOff, Troph
 import { useCierreDeslizando } from '../lib/gestos';
 import { abrirPanel } from '../lib/sheetHistory';
 import type { Game, Platform } from '../lib/types';
+import { img } from '../lib/imagen';
 
 interface Props {
   game: Game;
@@ -156,7 +157,7 @@ export function AccionesRapidas({ game, platform, onClose, onOpen, onPatch }: Pr
         <span className="sheet__tirador" aria-hidden="true" />
 
         <div className="acciones__cabecera">
-          {game.art.grid && <img className="acciones__cara" src={game.art.grid} alt="" />}
+          {game.art.grid && <img className="acciones__cara" src={img(game.art.grid)} alt="" />}
           <div className="acciones__quien">
             <p className="acciones__titulo">{game.title}</p>
             <p className="acciones__pie">

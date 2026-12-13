@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CornerDownLeft, Search } from 'lucide-react';
 import type { Game, Platform } from '../lib/types';
+import { img } from '../lib/imagen';
 
 export interface Orden {
   id: string;
@@ -145,7 +146,7 @@ export function Paleta({
               `j-${g.id}`,
               <>
                 <span className="paleta__cara">
-                  {g.art.grid && <img src={g.art.gridThumb ?? g.art.grid} alt="" />}
+                  {g.art.grid && <img src={img(g.art.gridThumb ?? g.art.grid)} alt="" />}
                 </span>
                 <span className="paleta__titulo">{g.title}</span>
                 <span className="paleta__pista">

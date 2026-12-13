@@ -4,6 +4,7 @@ import { usePulsacionLarga } from '../lib/gestos';
 import type { Game, Platform, TrophyStats } from '../lib/types';
 import { esPlatino, type Apariencia } from '../lib/format';
 import { Stars } from './StarRating';
+import { img } from '../lib/imagen';
 
 interface Props {
   game: Game;
@@ -76,7 +77,7 @@ export function Channel({
           // grande son 600×900. Los juegos de antes de que se guardaran las
           // miniaturas siguen tirando de la grande.
           <img
-            src={miniatura ?? grid}
+            src={img(miniatura ?? grid)}
             alt=""
             loading="lazy"
             decoding="async"

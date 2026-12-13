@@ -17,6 +17,7 @@ import { api, ApiError } from '../lib/api';
 import { esPlatino, formatShortDate, SOURCE_LABEL } from '../lib/format';
 import type { GameDetail, ProviderStatus, PsnMatch, RaMatch, Trophy, TrophyTier, Version } from '../lib/types';
 import type { Notify } from './Toasts';
+import { img } from '../lib/imagen';
 
 interface Props {
   game: GameDetail;
@@ -297,7 +298,7 @@ export function TrophyPanel({ game, version, providers, onChange, notify }: Prop
                 {(trophy.unlocked ? trophy.icon : trophy.iconLocked ?? trophy.icon) ? (
                   <img
                     className="trophy__icon"
-                    src={(trophy.unlocked ? trophy.icon : trophy.iconLocked ?? trophy.icon) as string}
+                    src={img((trophy.unlocked ? trophy.icon : trophy.iconLocked ?? trophy.icon) as string)}
                     alt=""
                     loading="lazy"
                   />
@@ -529,7 +530,7 @@ function LinkPicker({
         {kind === 'steam' &&
           steamHits.map((hit) => (
             <button key={hit.appId} type="button" className="trophy" onClick={() => onPick({ appId: hit.appId })}>
-              {hit.image && <img className="trophy__icon" src={hit.image} alt="" style={{ width: 84, height: 39 }} />}
+              {hit.image && <img className="trophy__icon" src={img(hit.image)} alt="" style={{ width: 84, height: 39 }} />}
               <span className="trophy__text">
                 <span className="trophy__name">{hit.name}</span>
                 <span className="trophy__desc">appid {hit.appId}</span>
@@ -546,7 +547,7 @@ function LinkPicker({
                 onPick({ npCommunicationId: hit.npCommunicationId, npServiceName: hit.npServiceName })
               }
             >
-              {hit.icon && <img className="trophy__icon" src={hit.icon} alt="" />}
+              {hit.icon && <img className="trophy__icon" src={img(hit.icon)} alt="" />}
               <span className="trophy__text">
                 <span className="trophy__name">{hit.title}</span>
                 <span className="trophy__desc">
@@ -562,7 +563,7 @@ function LinkPicker({
         {kind === 'retroachievements' &&
           raHits.map((hit) => (
             <button key={hit.id} type="button" className="trophy" onClick={() => onPick({ gameId: hit.id })}>
-              {hit.icon && <img className="trophy__icon" src={hit.icon} alt="" />}
+              {hit.icon && <img className="trophy__icon" src={img(hit.icon)} alt="" />}
               <span className="trophy__text">
                 <span className="trophy__name">{hit.title}</span>
                 <span className="trophy__desc">

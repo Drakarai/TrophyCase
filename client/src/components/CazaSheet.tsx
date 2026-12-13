@@ -5,6 +5,7 @@ import { SOURCE_LABEL } from '../lib/format';
 import type { Game, Objetivo } from '../lib/types';
 import { Sheet } from './Sheet';
 import type { Notify } from './Toasts';
+import { img } from '../lib/imagen';
 
 interface Props {
   /** La biblioteca ya cargada: para poder abrir la ficha de lo que elijas. */
@@ -102,7 +103,7 @@ export function CazaSheet({ games, onOpen, onClose, notify }: Props) {
                   {objetivo.art.gridThumb ?? objetivo.art.grid ? (
                     <img
                       className="caza__cara"
-                      src={(objetivo.art.gridThumb ?? objetivo.art.grid) as string}
+                      src={img((objetivo.art.gridThumb ?? objetivo.art.grid) as string)}
                       alt=""
                       loading="lazy"
                     />
@@ -137,7 +138,7 @@ export function CazaSheet({ games, onOpen, onClose, notify }: Props) {
                   {objetivo.trophies.map((trofeo) => (
                     <li key={trofeo.id}>
                       {trofeo.iconLocked ?? trofeo.icon ? (
-                        <img src={(trofeo.iconLocked ?? trofeo.icon) as string} alt="" loading="lazy" />
+                        <img src={img((trofeo.iconLocked ?? trofeo.icon) as string)} alt="" loading="lazy" />
                       ) : (
                         <span className="caza__sinicono">
                           <Award aria-hidden />

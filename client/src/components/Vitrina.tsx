@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Award, Crown, Medal, Trophy } from 'lucide-react';
 import { logrosDe, NOMBRE_LOGRO, type Logro, type TipoLogro } from '../lib/format';
 import type { Game, Platform } from '../lib/types';
+import { img } from '../lib/imagen';
 
 /**
  * La vitrina: tus platinos y tus juegos completados, del más reciente al más
@@ -114,7 +115,7 @@ function Pieza({ logro, platform, onOpen }: { logro: Logro; platform: Platform |
     <button type="button" className={`pieza pieza--${tipo}`} onClick={() => onOpen(game)} title={game.title}>
       <div className="pieza__cara">
         {game.art.grid ? (
-          <img src={game.art.gridThumb ?? game.art.grid} alt="" loading="lazy" decoding="async" />
+          <img src={img(game.art.gridThumb ?? game.art.grid)} alt="" loading="lazy" decoding="async" />
         ) : (
           <span className="channel__fallback">{game.title}</span>
         )}

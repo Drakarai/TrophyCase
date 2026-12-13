@@ -6,6 +6,7 @@ import { Sheet } from './Sheet';
 import { SelectorConsola } from './SelectorConsola';
 import { StarInput } from './StarRating';
 import type { Notify } from './Toasts';
+import { img } from '../lib/imagen';
 
 interface Props {
   platforms: Platform[];
@@ -213,7 +214,7 @@ export function AddGameWizard({ platforms, families, consolasFrecuentes, onClose
                 <div className="row" style={{ marginBottom: 14 }}>
                   {candidate.art.grid && (
                     <img
-                      src={candidate.art.grid}
+                      src={img(candidate.art.grid)}
                       alt=""
                       style={{ width: 56, borderRadius: 9, boxShadow: 'var(--shadow-sm)' }}
                     />
@@ -406,7 +407,7 @@ export function AddGameWizard({ platforms, families, consolasFrecuentes, onClose
                     aria-pressed={chosenGrid?.url === image.url}
                   >
                     <div className="result__art">
-                      <img src={image.thumb} alt="" loading="lazy" />
+                      <img src={img(image.thumb)} alt="" loading="lazy" />
                     </div>
                   </button>
                 ))}
@@ -457,7 +458,7 @@ function SearchCard({ result, onPick }: { result: SearchResult; onPick: () => vo
   return (
     <button type="button" className="result" onClick={onPick} title={result.name}>
       <div className="result__art">
-        {result.thumb ? <img src={result.thumb} alt="" loading="lazy" /> : <Gamepad2 aria-hidden />}
+        {result.thumb ? <img src={img(result.thumb)} alt="" loading="lazy" /> : <Gamepad2 aria-hidden />}
       </div>
       <div className="result__name">
         {result.name}
