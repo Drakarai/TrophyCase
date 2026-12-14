@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Crown, Trophy } from 'lucide-react';
 import {
+  claveAparicion,
   compararAnios,
   etiquetaAnio,
   expandirApariciones,
@@ -45,14 +46,33 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
     [apariciones],
   );
 
-  const seleccion = useMemo(() => {
-    if (anio === null) return pasados;
+  // Las veces que te los pasaste ese año: un juego rejugado en el mismo año
+  // sale dos veces, cada una con su nombre y su carátula.
+  const vecesDelAnio = useMemo(() => {
+    if (anio === null) return [];
     const buscado = anio === 'desconocido' ? null : anio;
-    return apariciones.filter((a) => a.year === buscado).map((a) => a.game);
-  }, [pasados, apariciones, anio]);
+    return apariciones.filter((a) => a.year === buscado);
+  }, [apariciones, anio]);
+
+  const seleccion = useMemo(
+    () => (anio === null ? pasados : vecesDelAnio.map((a) => a.game)),
+    [pasados, vecesDelAnio, anio],
+  );
 
 
-  const resumen = useMemo(() => calcular(seleccion), [seleccion]);
+  const resumen = useMemo(() => {
+    // Cada juego cuenta una vez para la nota, los trofeos y lo completado; cada
+    // vez que te lo pasaste cuenta en su año y en su consola.
+    const unicos = [...new Map(seleccion.map((g) => [g.id, g])).values()];
+    const partidas =
+      anio === null
+        ? pasados.flatMap((game) => [
+            { year: game.year, platform: game.platform },
+            ...game.replays.map((r) => ({ year: r.year, platform: r.platform ?? game.platform })),
+          ])
+        : vecesDelAnio.map((a) => ({ year: a.year, platform: a.platform }));
+    return calcular(unicos, partidas, anio === null ? unicos.length : vecesDelAnio.length);
+  }, [seleccion, pasados, vecesDelAnio, anio]);
 
   // Los platinos cuentan en el año en que cayeron, no en el que te pasaste el
   // juego: un platino de 2026 de algo que te pasaste en 2024 es de 2026.
@@ -102,21 +122,25 @@ export function StatsSheet({ games, platforms, onClose }: Props) {
             {/* El mosaico es lo que da la sensación de «mira todo lo que jugué». */}
             {anio !== null && (
               <div className="mosaico">
-                {seleccion.map((game) =>
-                  game.art.grid ? (
+                {/* Una pieza por cada vez, con su identificador propio: con el
+                    del juego, uno pasado dos veces el mismo año repetía clave y,
+                    al cambiar de año, React dejaba copias sin borrar. */}
+                {vecesDelAnio.map((vez) => {
+                  const { titulo, grid, gridThumb } = vez.apariencia;
+                  return grid ? (
                     <img
-                      key={game.id}
-                      src={img(game.art.gridThumb ?? game.art.grid)}
-                      alt={game.title}
-                      title={game.title}
+                      key={claveAparicion(vez)}
+                      src={img(gridThumb ?? grid)}
+                      alt={titulo}
+                      title={titulo}
                       loading="lazy"
                     />
                   ) : (
-                    <span key={game.id} className="mosaico__hueco" title={game.title}>
-                      {game.title}
+                    <span key={claveAparicion(vez)} className="mosaico__hueco" title={titulo}>
+                      {titulo}
                     </span>
-                  ),
-                )}
+                  );
+                })}
               </div>
             )}
 
@@ -305,25 +329,23 @@ function Barras({
   );
 }
 
-function calcular(juegos: Game[]) {
+/**
+ * @param juegos cada juego una vez
+ * @param partidas cada vez que te los pasaste (las del año, o todas)
+ * @param total lo que se cuenta como «pasados»
+ */
+function calcular(juegos: Game[], partidas: Array<{ year: number | null; platform: string }>, total: number) {
   const puntuados = juegos.filter((g) => g.rating !== null);
   const porAnio = new Map<number | null, number>();
   const porConsola = new Map<string, number>();
-  for (const game of juegos) {
-    // Cada vez que te lo pasaste cuenta en su año y en la plataforma en que fue:
-    // un juego pasado en PS4 y rejugado en Steam suma en las dos.
-    const partidas = [
-      { year: game.year, platform: game.platform },
-      ...game.replays.map((r) => ({ year: r.year, platform: r.platform ?? game.platform })),
-    ];
-    for (const partida of partidas) {
-      porAnio.set(partida.year, (porAnio.get(partida.year) ?? 0) + 1);
-      porConsola.set(partida.platform, (porConsola.get(partida.platform) ?? 0) + 1);
-    }
+  // Un juego pasado en PS4 y rejugado en Steam suma en las dos.
+  for (const partida of partidas) {
+    porAnio.set(partida.year, (porAnio.get(partida.year) ?? 0) + 1);
+    porConsola.set(partida.platform, (porConsola.get(partida.platform) ?? 0) + 1);
   }
   const ordenadosPorNota = [...puntuados].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
   return {
-    total: juegos.length,
+    total,
     media: puntuados.length ? puntuados.reduce((s, g) => s + (g.rating ?? 0), 0) / puntuados.length : null,
     trofeos: juegos.reduce((s, g) => s + g.trophyStats.unlocked, 0),
     completados: juegos.filter((g) => g.trophyStats.total > 0 && g.trophyStats.unlocked === g.trophyStats.total).length,
